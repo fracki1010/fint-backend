@@ -152,6 +152,19 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
     expect(create.status).toBe(403);
   });
 
+  it("sucursal sale does not charge any client account", async () => {
+    const before = await Client.findById(genericClientId).lean();
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", nextIp())
+      .send(sellBody());
+    expect([200, 201]).toContain(res.status);
+
+    const after = await Client.findById(genericClientId).lean();
+    expect(after.debt).toBe(before.debt);
+  });
+
   it("admin keeps the payment method on the same kind of sale", async () => {
     const res = await request(app)
       .post("/api/orders")
