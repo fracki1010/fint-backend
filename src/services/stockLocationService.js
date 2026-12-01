@@ -3,10 +3,13 @@ const Location = require("../models/location.model");
 const LocationStock = require("../models/locationStock.model");
 const { Product } = require("../models/product.model");
 const StockMovement = require("../models/stockMovement.model");
+const Order = require("../models/order.model");
 
-// Moves stock from a deposit to a point of sale. The tenant total (Product.stock) does not change:
+const PAYMENT_METHODS = ["cash", "card", "transfer", "mercadopago", "check", "other"];
+
+// Moves stock between a deposit and a point of sale. The tenant total (Product.stock) does not change:
 // stock only moves between places. Both writes and the movement share one transaction.
-const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId, quantity, reason = "Transferencia" }) => {
+const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId, quantity, reason = "Transferencia", paid, paymentMethod }) => {
   const qty = Number(quantity);
   if (!Number.isFinite(qty) || qty <= 0) {
     throw Object.assign(new Error("La cantidad a transferir debe ser mayor a cero."), { code: "INVALID_QUANTITY" });
@@ -22,11 +25,14 @@ const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId
   if (!from || !to) {
     throw Object.assign(new Error("Lugar no encontrado."), { code: "LOCATION_NOT_FOUND" });
   }
-  if (from.kind !== "deposito") {
-    throw Object.assign(new Error("Las transferencias salen de un depósito."), { code: "SOURCE_NOT_DEPOSIT" });
+  const isDepotToBranch = from.kind === "deposito" && to.kind === "sucursal";
+  const isBranchToDepot = from.kind === "sucursal" && to.kind === "deposito";
+  if (!isDepotToBranch && !isBranchToDepot) {
+    throw Object.assign(new Error("Las transferencias van de depósito a sucursal, o de sucursal a depósito."), { code: "INVALID_DIRECTION" });
   }
-  if (to.kind !== "sucursal") {
-    throw Object.assign(new Error("Las transferencias llegan a una sucursal."), { code: "TARGET_NOT_BRANCH" });
+  // Coming back from a sucursal, the owner says whether the products sold there were already paid.
+  if (isBranchToDepot && (typeof paid !== "boolean" || (paid && !PAYMENT_METHODS.includes(paymentMethod)))) {
+    throw Object.assign(new Error("Indicá si los productos ya fueron pagados y con qué método."), { code: "PAYMENT_ANSWER_REQUIRED" });
   }
 
   const session = await mongoose.startSession();
@@ -80,6 +86,10 @@ const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId
         { session },
       );
 
+      if (isBranchToDepot) {
+        await settleBranchSales({ session, tenantId, placeId: from._id, productId: product._id, quantity: qty, paid, paymentMethod });
+      }
+
       result = {
         product: product.name,
         from: { location: from.name, stock: source.stock },
@@ -93,6 +103,45 @@ const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId
 };
 
 
+// Sales made at a sucursal, settled when its products come back to the deposit (same transaction):
+// paid -> the pending sales with that product are marked paid with the method given;
+// not paid -> the returned units leave the pending sales, oldest first. Stock is not touched here:
+// the transfer already moved it.
+const settleBranchSales = async ({ session, tenantId, placeId, productId, quantity, paid, paymentMethod }) => {
+  const pending = await Order.find({
+    tenant: tenantId,
+    location: placeId,
+    salesStatus: { $ne: "Cancelada" },
+    paymentStatus: "Pendiente",
+    "items.productId": productId,
+  }).sort({ createdAt: 1 }).session(session);
+
+  if (paid) {
+    for (const order of pending) {
+      order.paymentStatus = "Pagado";
+      order.paymentMethod = paymentMethod;
+      await order.save({ session });
+    }
+    return;
+  }
+
+  let remaining = quantity;
+  for (const order of pending) {
+    if (remaining <= 0) break;
+    for (const item of order.items) {
+      if (remaining <= 0) break;
+      // Presentation lines are sold in packs; their units do not map to the loose quantity returned.
+      if (item.presentationId || String(item.productId) !== String(productId)) continue;
+      const take = Math.min(item.quantity, remaining);
+      item.quantity -= take;
+      remaining -= take;
+    }
+    order.items = order.items.filter((item) => item.quantity > 0);
+    order.totalAmount = order.items.reduce((sum, item) => sum + item.quantity * item.price, 0);
+    if (order.items.length === 0) order.salesStatus = "Cancelada";
+    await order.save({ session });
+  }
+};
 
 // The deposit that holds the tenant's stock when no point of sale is involved (the owner's sales,
 // and every sale made before multi-location was enabled). Earliest active deposit wins.
