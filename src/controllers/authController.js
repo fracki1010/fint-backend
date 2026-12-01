@@ -38,6 +38,7 @@ const toAuthResponse = async (user) => {
       role: user.role || "admin",
       isActive: user.isActive,
       isSuperAdmin: user.isSuperAdmin,
+      location: user.location || null,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
       tenant: tenant
@@ -167,6 +168,7 @@ exports.me = async (req, res) => {
       role: u.role || "admin",
       isActive: u.isActive,
       isSuperAdmin: u.isSuperAdmin,
+      location: u.location || null,
       createdAt: u.createdAt,
       updatedAt: u.updatedAt,
       tenant: tenant

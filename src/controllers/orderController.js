@@ -459,6 +459,7 @@ const reserveOrderNumber = async (settingsSnapshot, session) => {
 exports.getOrders = async (req, res) => {
   try {
     const userFilter = { tenant: req.user?.tenant };
+    if (req.user?.location) userFilter.location = req.user.location;
     const hasPagination =
       req.query.page !== undefined || req.query.limit !== undefined;
 
@@ -504,7 +505,9 @@ exports.getOrderById = async (req, res) => {
       req.user?.tenant,
     );
 
-    if (!order) {
+    const outsideSucursal =
+      req.user?.location && String(order?.location) !== String(req.user.location);
+    if (!order || outsideSucursal) {
       return sendError(res, {
         status: 404,
         code: "ORDER_NOT_FOUND",
@@ -632,6 +635,8 @@ exports.createOrder = async (req, res) => {
       paymentMethod: paymentMethod || "",
       paymentSplits: paymentSplits || [],
       costCenter: costCenter || null,
+      location: req.user?.location || null,
+      seller: actorUserId || null,
       ...buildStatePatch(
         {
           salesStatus: nextSalesStatus,

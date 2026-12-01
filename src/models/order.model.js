@@ -59,6 +59,10 @@ const orderSchema = new mongoose.Schema(
     cancelledAt: { type: Date, default: null },
     stockApplied: { type: Boolean, default: false },
     stockAppliedAt: { type: Date, default: null },
+    // Sucursal that made the sale and the user who made it. Sales of a sucursal user
+    // take stock from that location (LocationStock) instead of the tenant-wide stock only.
+    location: { type: mongoose.Schema.Types.ObjectId, ref: "Location", default: null },
+    seller: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     imageUrl: { type: String }, // Aquí guardaremos la foto del pedido si la hay
     source: {
       type: String,
