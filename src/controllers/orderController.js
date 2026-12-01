@@ -4,7 +4,6 @@ const { Product } = require("../models/product.model");
 const Client = require("../models/client.model");
 const Setting = require("../models/setting.model");
 const StockMovement = require("../models/stockMovement.model");
-const LocationStock = require("../models/locationStock.model");
 const IdempotencyKey = require("../models/idempotencyKey.model");
 const ClientAccountEntry = require("../models/clientAccountEntry.model");
 const { checkCreditLimit } = require("../services/accountService");
@@ -317,26 +316,6 @@ const applyStockForOrder = async (order, session, reasonPrefix, source, tenantId
       );
     }
 
-    if (order.location) {
-      const localStock = await LocationStock.findOneAndUpdate(
-        {
-          tenant: tenantId,
-          location: order.location,
-          product: product._id,
-          stock: { $gte: qtyToDeduct },
-        },
-        { $inc: { stock: -qtyToDeduct } },
-        { session, new: true },
-      );
-      if (!localStock) {
-        throw new HttpError(
-          409,
-          "INSUFFICIENT_STOCK",
-          `Stock insuficiente en la sucursal para ${product.name}`,
-        );
-      }
-    }
-
     product.stock = stockAfter;
     await product.save({ session });
     await moveOrderPlaceStock(order, tenantId, session, product._id, -qtyToDeduct);
@@ -391,14 +370,6 @@ const revertStockForOrder = async (order, session, source, tenantId) => {
 
     const stockBefore = product.stock;
     const stockAfter = stockBefore + qtyToRevert;
-
-    if (order.location) {
-      await LocationStock.updateOne(
-        { tenant: tenantId, location: order.location, product: product._id },
-        { $inc: { stock: qtyToRevert } },
-        { session, upsert: true },
-      );
-    }
 
     product.stock = stockAfter;
     await product.save({ session });
