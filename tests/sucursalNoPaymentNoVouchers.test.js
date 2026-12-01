@@ -157,6 +157,24 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
     expect(create.status).toBe(403);
   });
 
+  it("sucursal sees its own place stock, admin sees the tenant total", async () => {
+    await LocationStock.updateOne({ location: placeId, product: productId }, { $set: { stock: 7 } });
+    const sucursal = await request(app)
+      .get("/api/products")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", nextIp());
+    expect(sucursal.status).toBe(200);
+    const seen = sucursal.body.find((p) => p._id === productId);
+    expect(seen.stock).toBe(7);
+
+    const admin = await request(app)
+      .get("/api/products")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", nextIp());
+    const total = await Product.findById(productId).lean();
+    expect(admin.body.find((p) => p._id === productId).stock).toBe(total.stock);
+  });
+
   it("sucursal sale is confirmed and takes its quantity from stock at once", async () => {
     const before = await LocationStock.findOne({ location: placeId, product: productId }).lean();
     const res = await request(app)

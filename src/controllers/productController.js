@@ -1,4 +1,5 @@
 const { Product, UNIT_OPTIONS } = require("../models/product.model");
+const LocationStock = require("../models/locationStock.model");
 const {
   createAndDispatchNotification,
 } = require("../services/notificationService");
@@ -350,7 +351,7 @@ exports.getProducts = async (req, res) => {
 
     // If no page/limit params, return ALL products (for form dropdowns)
     if (req.query.page === undefined && req.query.limit === undefined) {
-      const allProducts = await Product.find(filter).sort({ name: 1 });
+      const allProducts = await withPlaceStock(req, await Product.find(filter).sort({ name: 1 }));
       return res.json(hidesMoney(req) ? allProducts.map(withoutMoney) : allProducts);
     }
 
@@ -358,10 +359,11 @@ exports.getProducts = async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 100);
     const skip = (page - 1) * limit;
 
-    const [products, total] = await Promise.all([
+    const [found, total] = await Promise.all([
       Product.find(filter).sort({ name: 1 }).skip(skip).limit(limit),
       Product.countDocuments(filter),
     ]);
+    const products = await withPlaceStock(req, found);
 
     const totalPages = Math.ceil(total / limit) || 1;
 
@@ -379,6 +381,22 @@ exports.getProducts = async (req, res) => {
 
 // A sucursal user sells at a price it types, so it never receives catalog prices or costs.
 const hidesMoney = (req) => req.user?.role === "sucursal";
+
+// A sucursal sells from its own place, so its stock is the place stock, not the tenant total.
+const withPlaceStock = async (req, products) => {
+  if (req.user?.role !== "sucursal" || !req.user?.location) return products;
+  const rows = await LocationStock.find({
+    tenant: req.user.tenant,
+    location: req.user.location,
+    product: { $in: products.map((p) => p._id) },
+  }).lean();
+  const stockByProduct = new Map(rows.map((row) => [String(row.product), row.stock]));
+  return products.map((product) => {
+    const data = typeof product.toObject === "function" ? product.toObject() : { ...product };
+    data.stock = stockByProduct.get(String(data._id)) ?? 0;
+    return data;
+  });
+};
 
 const withoutMoney = (product) => {
   const data = typeof product.toObject === "function" ? product.toObject() : { ...product };
@@ -406,7 +424,8 @@ exports.getProductById = async (req, res) => {
         message: "Producto no encontrado",
       });
     }
-    res.json({ product: hidesMoney(req) ? withoutMoney(product) : product });
+    const [withStock] = await withPlaceStock(req, [product]);
+    res.json({ product: hidesMoney(req) ? withoutMoney(withStock) : withStock });
   } catch (error) {
     return handleServerError(res, error, "Error al obtener el producto");
   }
