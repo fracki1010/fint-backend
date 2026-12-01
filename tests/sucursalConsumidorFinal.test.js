@@ -19,6 +19,8 @@ const User = require("../src/models/user.model");
 const Client = require("../src/models/client.model");
 const Location = require("../src/models/location.model");
 const { Product } = require("../src/models/product.model");
+const LocationStock = require("../src/models/locationStock.model");
+const Order = require("../src/models/order.model");
 
 let mongoServer;
 let app;
@@ -61,7 +63,11 @@ describe("sucursal sales go to Consumidor Final only", () => {
     genericClientId = generic._id.toString();
     otherClientId = other._id.toString();
 
-    const product = await Product.create({ tenant: tenantId, name: "Agua", stock: 10, price: 100, costPrice: 50 });
+    const product = await Product.create({ tenant: tenantId, name: "Agua", stock: 1000, price: 100, costPrice: 50 });
+    // Build the index before the sale transactions: an index build aborts them.
+    await Promise.all([Order, LocationStock].map((model) => model.init().catch(() => {})));
+    // Sucursal sales take stock from their own place.
+    await LocationStock.create({ tenant: tenantId, location: place._id, product: product._id, stock: 1000 });
     productId = product._id.toString();
   });
 

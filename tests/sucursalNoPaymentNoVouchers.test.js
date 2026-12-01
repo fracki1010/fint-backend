@@ -21,6 +21,7 @@ const Client = require("../src/models/client.model");
 const Location = require("../src/models/location.model");
 const { Product } = require("../src/models/product.model");
 const Order = require("../src/models/order.model");
+const LocationStock = require("../src/models/locationStock.model");
 const Voucher = require("../src/models/voucher.model");
 const VoucherCounter = require("../src/models/voucherCounter.model");
 
@@ -43,6 +44,7 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
   let adminToken;
   let genericClientId;
   let productId;
+  let placeId;
   let ip = 0;
 
   const nextIp = () => `10.3.0.${++ip}`;
@@ -86,8 +88,11 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
     const generic = await Client.create({ tenant: tenantId, name: "Consumidor Final", phone: "0000000000" });
     genericClientId = generic._id.toString();
 
-    const product = await Product.create({ tenant: tenantId, name: "Agua", stock: 10, price: 100, costPrice: 50 });
+    const product = await Product.create({ tenant: tenantId, name: "Agua", stock: 1000, price: 100, costPrice: 50 });
     productId = product._id.toString();
+    // A sucursal sells from its own place stock.
+    await LocationStock.create({ tenant: tenantId, location: place._id, product: product._id, stock: 1000 });
+    placeId = place._id.toString();
   });
 
   it("sucursal sale is stored Pendiente with no method or splits, even if the body sends them", async () => {
@@ -150,6 +155,22 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
       .set("X-Forwarded-For", nextIp())
       .send({ vouchersToGenerate: ["receipt"] });
     expect(create.status).toBe(403);
+  });
+
+  it("sucursal sale is confirmed and takes its quantity from stock at once", async () => {
+    const before = await LocationStock.findOne({ location: placeId, product: productId }).lean();
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", nextIp())
+      .send(sellBody({ items: [{ product: "Agua", productId, quantity: 2, price: 1 }], totalAmount: 2 }));
+    expect([200, 201]).toContain(res.status);
+
+    const stored = await Order.findById(res.body._id).lean();
+    expect(stored.salesStatus).toBe("Confirmada");
+    expect(stored.stockApplied).toBe(true);
+    const after = await LocationStock.findOne({ location: placeId, product: productId }).lean();
+    expect(after.stock).toBe(before.stock - 2);
   });
 
   it("sucursal sale does not charge any client account", async () => {
