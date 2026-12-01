@@ -4,6 +4,7 @@ const { Product } = require("../models/product.model");
 const Client = require("../models/client.model");
 const Setting = require("../models/setting.model");
 const StockMovement = require("../models/stockMovement.model");
+const LocationStock = require("../models/locationStock.model");
 const IdempotencyKey = require("../models/idempotencyKey.model");
 const ClientAccountEntry = require("../models/clientAccountEntry.model");
 const { checkCreditLimit } = require("../services/accountService");
@@ -300,6 +301,26 @@ const applyStockForOrder = async (order, session, reasonPrefix, source, tenantId
       );
     }
 
+    if (order.location) {
+      const localStock = await LocationStock.findOneAndUpdate(
+        {
+          tenant: tenantId,
+          location: order.location,
+          product: product._id,
+          stock: { $gte: qtyToDeduct },
+        },
+        { $inc: { stock: -qtyToDeduct } },
+        { session, new: true },
+      );
+      if (!localStock) {
+        throw new HttpError(
+          409,
+          "INSUFFICIENT_STOCK",
+          `Stock insuficiente en la sucursal para ${product.name}`,
+        );
+      }
+    }
+
     product.stock = stockAfter;
     await product.save({ session });
 
@@ -353,6 +374,14 @@ const revertStockForOrder = async (order, session, source, tenantId) => {
 
     const stockBefore = product.stock;
     const stockAfter = stockBefore + qtyToRevert;
+
+    if (order.location) {
+      await LocationStock.updateOne(
+        { tenant: tenantId, location: order.location, product: product._id },
+        { $inc: { stock: qtyToRevert } },
+        { session, upsert: true },
+      );
+    }
 
     product.stock = stockAfter;
     await product.save({ session });
@@ -441,6 +470,7 @@ const reserveOrderNumber = async (settingsSnapshot, session) => {
 exports.getOrders = async (req, res) => {
   try {
     const userFilter = { tenant: req.user?.tenant };
+    if (req.user?.location) userFilter.location = req.user.location;
     const hasPagination =
       req.query.page !== undefined || req.query.limit !== undefined;
 
@@ -486,7 +516,9 @@ exports.getOrderById = async (req, res) => {
       req.user?.tenant,
     );
 
-    if (!order) {
+    const outsideSucursal =
+      req.user?.location && String(order?.location) !== String(req.user.location);
+    if (!order || outsideSucursal) {
       return sendError(res, {
         status: 404,
         code: "ORDER_NOT_FOUND",
@@ -613,6 +645,8 @@ exports.createOrder = async (req, res) => {
       paymentMethod: paymentMethod || "",
       paymentSplits: paymentSplits || [],
       costCenter: costCenter || null,
+      location: req.user?.location || null,
+      seller: actorUserId || null,
       ...buildStatePatch(
         {
           salesStatus: nextSalesStatus,
