@@ -486,6 +486,9 @@ exports.getOrders = async (req, res) => {
   try {
     const userFilter = { tenant: req.user?.tenant };
     if (req.user?.location) userFilter.location = req.user.location;
+    // Admin can narrow the list to one place (?location=<id>); sucursal is already scoped above.
+    const placeId = req.query.location;
+    if (!req.user?.location && placeId && mongoose.isValidObjectId(placeId)) userFilter.location = placeId;
     const hasPagination =
       req.query.page !== undefined || req.query.limit !== undefined;
 
