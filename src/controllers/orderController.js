@@ -612,6 +612,24 @@ exports.createOrder = async (req, res) => {
     const nextDeliveryStatus =
       deliveryStatus || (status === "Entregado" ? "Entregada" : "Pendiente");
 
+    // Sucursal users sell only to the generic "Consumidor Final" client.
+    if (req.user?.role === "sucursal") {
+      const genericClient = await Client.findOne({
+        tenant: tenantId,
+        name: "Consumidor Final",
+        isActive: { $ne: false },
+      })
+        .select("_id")
+        .lean();
+      if (!genericClient || String(client) !== String(genericClient._id)) {
+        throw new HttpError(
+          403,
+          "SUCURSAL_CONSUMIDOR_FINAL_ONLY",
+          "Las ventas de sucursal son solo a Consumidor Final.",
+        );
+      }
+    }
+
     // Get client's price list tier for price resolution
     const clientPriceList = await getClientPriceList(client, session);
 
