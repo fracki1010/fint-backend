@@ -635,8 +635,10 @@ exports.createOrder = async (req, res) => {
     } = req.body;
     const orderSettings = await getOrderSettings(tenantId);
 
-    const nextSalesStatus =
-      salesStatus || (status === "Cancelada" ? "Cancelada" : "Pendiente");
+    // Sucursal sales are confirmed at once: the stock they sell leaves the place right away.
+    const nextSalesStatus = isSucursalSale
+      ? "Confirmada"
+      : salesStatus || (status === "Cancelada" ? "Cancelada" : "Pendiente");
     // Sucursal only sells: the payment is recorded later by the owner, never by the seller.
     const nextPaymentStatus = isSucursalSale
       ? "Pendiente"
@@ -699,6 +701,7 @@ exports.createOrder = async (req, res) => {
     });
 
     const shouldApplyStockOnCreate =
+      isSucursalSale ||
       (orderSettings.stockDeductionMoment === "confirmation" &&
         newOrder.salesStatus === "Confirmada") ||
       (orderSettings.stockDeductionMoment === "delivery" &&
