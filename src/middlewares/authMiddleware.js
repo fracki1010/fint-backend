@@ -15,10 +15,13 @@ const resolveUserByToken = async (token) => {
   return user;
 };
 
-// A sucursal user sells and sees stock: read the catalog and its own place, create sales.
+// A sucursal user sells and sees stock: read the catalog and its own place, list and open
+// its orders, create sales. Payments, comprobantes and any other order change stay with the owner.
 const SUCURSAL_ROUTES = [
-  { method: "GET", path: /^\/api\/(products|clients|locations|settings|orders)(\/|$|\?)/ },
-  { method: "POST", path: /^\/api\/orders(\/|$|\?)/ },
+  { method: "GET", path: /^\/api\/(products|clients|locations|settings)(\/|$|\?)/ },
+  { method: "GET", path: /^\/api\/orders\/?(\?|$)/ },
+  { method: "GET", path: /^\/api\/orders\/[^/]+$/ },
+  { method: "POST", path: /^\/api\/orders\/?$/ },
 ];
 const isSucursalAllowed = (method, url) => {
   const path = String(url || "").split("?")[0];

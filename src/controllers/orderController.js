@@ -593,6 +593,7 @@ exports.createOrder = async (req, res) => {
   let sessionClosed = false;
   const tenantId = req.user?.tenant;
   const actorUserId = req.user?._id;
+  const isSucursalSale = req.user?.role === "sucursal";
   const idempotencyKey = getIdempotencyKey(req);
 
   try {
@@ -636,8 +637,10 @@ exports.createOrder = async (req, res) => {
 
     const nextSalesStatus =
       salesStatus || (status === "Cancelada" ? "Cancelada" : "Pendiente");
-    const nextPaymentStatus =
-      paymentStatus || (status === "Pagado" ? "Pagado" : "Pendiente");
+    // Sucursal only sells: the payment is recorded later by the owner, never by the seller.
+    const nextPaymentStatus = isSucursalSale
+      ? "Pendiente"
+      : paymentStatus || (status === "Pagado" ? "Pagado" : "Pendiente");
     const nextDeliveryStatus =
       deliveryStatus || (status === "Entregado" ? "Entregada" : "Pendiente");
 
@@ -679,8 +682,8 @@ exports.createOrder = async (req, res) => {
       imageUrl,
       source: source || "Dashboard",
       notes,
-      paymentMethod: paymentMethod || "",
-      paymentSplits: paymentSplits || [],
+      paymentMethod: isSucursalSale ? "" : paymentMethod || "",
+      paymentSplits: isSucursalSale ? [] : paymentSplits || [],
       costCenter: costCenter || null,
       location: req.user?.location || null,
       seller: actorUserId || null,
@@ -784,7 +787,8 @@ exports.createOrder = async (req, res) => {
       populateOrderWithMovements(newOrder._id, tenantId),
     ]);
 
-    const { vouchersToGenerate } = req.body;
+    // Sucursal never generates comprobantes.
+    const vouchersToGenerate = isSucursalSale ? [] : req.body.vouchersToGenerate;
     // Fire-and-forget: voucher generation and notification don't block response
     const postOps = [];
     if (vouchersToGenerate && Array.isArray(vouchersToGenerate) && vouchersToGenerate.length > 0) {
