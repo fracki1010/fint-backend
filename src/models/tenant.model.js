@@ -61,7 +61,10 @@ const tenantSchema = new mongoose.Schema(
       type: String,
     }],
 
-    // Enabled Features (source of truth for feature gating)
+    // Tenant created before the reduced base: keeps supplier_account, quotes and banking
+    legacyFeatures: { type: Boolean, default: false },
+
+    // Enabled Features (stored copy; access is derived in tenantFeatures)
     enabledFeatures: [{
       type: String,
     }],

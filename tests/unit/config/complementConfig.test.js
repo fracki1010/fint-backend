@@ -11,10 +11,10 @@ describe("complementConfig", () => {
     it("has the expected price, features, and limits", () => {
       expect(APP_BASE.price).toBe(200);
       expect(APP_BASE.features).toContain("client_account");
-      expect(APP_BASE.features).toContain("supplier_account");
-      expect(APP_BASE.features).toContain("quotes");
-      expect(APP_BASE.features).toContain("banking");
       expect(APP_BASE.features).toContain("cash_management");
+      expect(APP_BASE.features).not.toContain("supplier_account");
+      expect(APP_BASE.features).not.toContain("quotes");
+      expect(APP_BASE.features).not.toContain("banking");
       expect(APP_BASE.features).not.toContain("financial_center");
       expect(APP_BASE.limits.maxUsers).toBe(1);
       expect(APP_BASE.limits.maxProducts).toBe(200);

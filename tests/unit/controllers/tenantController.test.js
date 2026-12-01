@@ -57,7 +57,7 @@ describe("tenantController - getTenantPlan", () => {
     expect(response.plan.current).toBe("app_base");
     expect(response.plan.complements).toEqual([]);
     expect(response.plan.enabledFeatures).toContain("client_account");
-    expect(response.plan.enabledFeatures).toContain("supplier_account");
+    expect(response.plan.enabledFeatures).not.toContain("supplier_account");
     expect(response.plan.limits).toBeDefined();
     expect(response.plan.limits.maxUsers).toBe(1);
     expect(response.plan.limits.maxProducts).toBe(200);

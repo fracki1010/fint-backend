@@ -6,7 +6,7 @@ function requireFeature(feature) {
   return async (req, res, next) => {
     try {
       const tenant = await Tenant.findById(req.user.tenant)
-        .select("complements limitOverrides usage")
+        .select("complements legacyFeatures limitOverrides usage")
         .lean();
 
       if (!tenant) {

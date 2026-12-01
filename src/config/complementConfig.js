@@ -80,15 +80,30 @@ const COMPLEMENTS = {
     price: 2000,
     features: ["whatsapp"],
   },
+  proveedores: {
+    id: "proveedores",
+    name: "Proveedores y Compras",
+    price: 2000,
+    features: ["supplier_account"],
+  },
+  presupuestos: {
+    id: "presupuestos",
+    name: "Presupuestos",
+    price: 2000,
+    features: ["quotes"],
+  },
+  bancos: {
+    id: "bancos",
+    name: "Bancos y Tesorería",
+    price: 2000,
+    features: ["banking"],
+  },
 };
 
 const APP_BASE = {
   price: 8000,
   features: [
     "client_account",
-    "supplier_account",
-    "quotes",
-    "banking",
     "cash_management",
   ],
   limits: {
@@ -149,7 +164,14 @@ function computeTotalPrice(complements = []) {
 
 // Features a tenant has, derived from the base and its complements. The stored
 // enabledFeatures field is not used for access, so it cannot drift from the plan.
-const tenantFeatures = (tenant) => deriveEnabledFeatures(tenant?.complements || []);
+// Tenants created before the reduced base keep these features (set by scripts/grandfather-legacy-features.js).
+const LEGACY_FEATURES = ["supplier_account", "quotes", "banking"];
+
+const tenantFeatures = (tenant) => {
+  const features = deriveEnabledFeatures(tenant?.complements || []);
+  if (tenant?.legacyFeatures !== true) return features;
+  return [...new Set([...features, ...LEGACY_FEATURES])];
+};
 
 // Effective limits: complement limits, with superadmin overrides on top (null = no override).
 const tenantLimits = (tenant) => {
@@ -164,6 +186,7 @@ const tenantLimits = (tenant) => {
 module.exports = {
   COMPLEMENTS,
   APP_BASE,
+  LEGACY_FEATURES,
   deriveEnabledFeatures,
   tenantFeatures,
   tenantLimits,

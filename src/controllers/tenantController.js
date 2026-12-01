@@ -41,7 +41,7 @@ exports.getTenantPlan = async (req, res) => {
     });
 
     const limits = tenantLimits(tenant);
-    const enabledFeatures = deriveEnabledFeatures(tenant.complements);
+    const enabledFeatures = tenantFeatures(tenant);
 
     const usagePercentages = {
       users: limits.maxUsers === -1 || limits.maxUsers === Infinity ? 0 : Math.round((totalUsers / limits.maxUsers) * 100),

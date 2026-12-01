@@ -23,6 +23,20 @@ describe("tenantFeatures", () => {
     expect(tenantFeatures({ complements: ["financiero"] })).toContain("financial_center");
   });
 
+  it("keeps the legacy features for a grandfathered tenant only", () => {
+    const legacy = tenantFeatures({ complements: [], legacyFeatures: true });
+    for (const f of ["supplier_account", "quotes", "banking"]) expect(legacy).toContain(f);
+    expect(tenantFeatures({ complements: [], legacyFeatures: false })).not.toContain("quotes");
+    expect(tenantFeatures({ complements: [] })).not.toContain("banking");
+  });
+
+  it("grants supplier, quotes and banking only through their complements", () => {
+    expect(tenantFeatures({ complements: ["proveedores"] })).toContain("supplier_account");
+    expect(tenantFeatures({ complements: ["presupuestos"] })).toContain("quotes");
+    expect(tenantFeatures({ complements: ["bancos"] })).toContain("banking");
+    expect(tenantFeatures({ complements: [] })).not.toContain("supplier_account");
+  });
+
   it("handles a missing complements field", () => {
     expect(tenantFeatures({})).toEqual(expect.arrayContaining(APP_BASE.features));
     expect(COMPLEMENTS.team_10).toBeDefined();
