@@ -755,7 +755,8 @@ exports.createOrder = async (req, res) => {
 
     // Parallel: account charge + payment + idempotency key
     const postSaveOps = [];
-    if (newOrder.client && newOrder.totalAmount > 0 && newOrder.salesStatus !== "Cancelada") {
+    // Sucursal sales are recorded for stock only: they never touch any client account.
+    if (!isSucursalSale && newOrder.client && newOrder.totalAmount > 0 && newOrder.salesStatus !== "Cancelada") {
       postSaveOps.push(createAccountCharge({ tenantId, clientId: newOrder.client, orderId: newOrder._id, amount: newOrder.totalAmount, actorUserId, session }));
       if (newOrder.paymentStatus === "Pagado") {
         postSaveOps.push(createAccountPayment({ tenantId, clientId: newOrder.client, orderId: newOrder._id, amount: newOrder.totalAmount, paymentMethod, actorUserId, session }));
