@@ -351,7 +351,7 @@ exports.getProducts = async (req, res) => {
     // If no page/limit params, return ALL products (for form dropdowns)
     if (req.query.page === undefined && req.query.limit === undefined) {
       const allProducts = await Product.find(filter).sort({ name: 1 });
-      return res.json(allProducts);
+      return res.json(hidesMoney(req) ? allProducts.map(withoutMoney) : allProducts);
     }
 
     const page = Math.max(Number(req.query.page) || 1, 1);
@@ -366,7 +366,7 @@ exports.getProducts = async (req, res) => {
     const totalPages = Math.ceil(total / limit) || 1;
 
     return res.json({
-      products,
+      products: hidesMoney(req) ? products.map(withoutMoney) : products,
       totalPages,
       currentPage: page,
       total,
@@ -375,6 +375,19 @@ exports.getProducts = async (req, res) => {
   } catch (error) {
     return handleServerError(res, error, "Error al obtener productos");
   }
+};
+
+// A sucursal user sells at a price it types, so it never receives catalog prices or costs.
+const hidesMoney = (req) => req.user?.role === "sucursal";
+
+const withoutMoney = (product) => {
+  const data = typeof product.toObject === "function" ? product.toObject() : { ...product };
+  delete data.price;
+  delete data.cost;
+  delete data.costPrice;
+  delete data.priceTiers;
+  data.presentations = (data.presentations || []).map(({ price, cost, priceTiers, ...rest }) => rest);
+  return data;
 };
 
 // Obtener un producto por ID
@@ -393,7 +406,7 @@ exports.getProductById = async (req, res) => {
         message: "Producto no encontrado",
       });
     }
-    res.json({ product });
+    res.json({ product: hidesMoney(req) ? withoutMoney(product) : product });
   } catch (error) {
     return handleServerError(res, error, "Error al obtener el producto");
   }
