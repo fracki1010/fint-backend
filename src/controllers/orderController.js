@@ -455,6 +455,32 @@ const reserveOrderNumber = async (settingsSnapshot, session) => {
   return `${settings.orderPrefix}-${String(settings.orderSequence).padStart(6, "0")}`;
 };
 
+// Sucursal sees its own sales but never their amounts, costs or the client's balance.
+// Admin and other roles get the document untouched.
+const orderForRequester = (req, order) => {
+  if (!order || req.user?.role !== "sucursal") return order;
+
+  const plain = order.toObject ? order.toObject() : { ...order };
+  const { totalAmount, notes, ...rest } = plain;
+  const client = rest.client && typeof rest.client === "object"
+    ? (({ debt, creditLimit, ...safe }) => safe)(rest.client)
+    : rest.client;
+
+  return {
+    ...rest,
+    client,
+    items: (rest.items || []).map(({ price, unitCostAtSale, ...item }) => item),
+    paymentSplits: (rest.paymentSplits || []).map(({ amount, ...split }) => split),
+  };
+};
+
+const movementForRequester = (req, movement) => {
+  if (req.user?.role !== "sucursal") return movement;
+  const plain = movement.toObject ? movement.toObject() : { ...movement };
+  const { presentationUnitCost, ...safe } = plain;
+  return safe;
+};
+
 // Obtener todas las órdenes
 exports.getOrders = async (req, res) => {
   try {
@@ -467,7 +493,7 @@ exports.getOrders = async (req, res) => {
       const orders = await Order.find(userFilter)
         .populate("client")
         .sort({ createdAt: -1 });
-      return res.json(orders);
+      return res.json(orders.map((o) => orderForRequester(req, o)));
     }
 
     const page = Math.max(Number(req.query.page) || 1, 1);
@@ -486,7 +512,7 @@ exports.getOrders = async (req, res) => {
     const totalPages = Math.ceil(total / limit) || 1;
 
     return res.json({
-      orders,
+      orders: orders.map((o) => orderForRequester(req, o)),
       totalPages,
       currentPage: page,
       total,
@@ -515,7 +541,10 @@ exports.getOrderById = async (req, res) => {
       });
     }
 
-    res.json({ order, movements });
+    res.json({
+      order: orderForRequester(req, order),
+      movements: movements.map((m) => movementForRequester(req, m)),
+    });
   } catch (error) {
     return handleServerError(res, error, "Error al obtener la orden");
   }
@@ -581,7 +610,7 @@ exports.createOrder = async (req, res) => {
         });
         if (replayOrder) {
           res.setHeader("Idempotent-Replayed", "true");
-          return res.status(200).json(replayOrder);
+          return res.status(200).json(orderForRequester(req, replayOrder));
         }
       }
     }
@@ -779,7 +808,7 @@ exports.createOrder = async (req, res) => {
 
     // Include vouchers in response if generated
     // Vouchers are generated in background — return empty array, frontend can refetch
-    res.status(201).json(payload.order.toObject ? payload.order.toObject() : payload.order);
+    res.status(201).json(orderForRequester(req, payload.order.toObject ? payload.order.toObject() : payload.order));
   } catch (error) {
     if (!sessionClosed) {
       try {
@@ -805,7 +834,7 @@ exports.createOrder = async (req, res) => {
         });
         if (replayOrder) {
           res.setHeader("Idempotent-Replayed", "true");
-          return res.status(200).json(replayOrder);
+          return res.status(200).json(orderForRequester(req, replayOrder));
         }
       }
     }
@@ -846,7 +875,7 @@ exports.updateOrder = async (req, res) => {
         });
         if (replayOrder) {
           res.setHeader("Idempotent-Replayed", "true");
-          return res.status(200).json(replayOrder);
+          return res.status(200).json(orderForRequester(req, replayOrder));
         }
       }
     }
@@ -994,7 +1023,7 @@ exports.updateOrder = async (req, res) => {
         // Si falla la notificación no debe romper la operación ya confirmada.
       }
     }
-    res.json(payload.order);
+    res.json(orderForRequester(req, payload.order));
   } catch (error) {
     if (!sessionClosed) {
       try {
@@ -1028,7 +1057,7 @@ exports.updateOrder = async (req, res) => {
         });
         if (replayOrder) {
           res.setHeader("Idempotent-Replayed", "true");
-          return res.status(200).json(replayOrder);
+          return res.status(200).json(orderForRequester(req, replayOrder));
         }
       }
     }
