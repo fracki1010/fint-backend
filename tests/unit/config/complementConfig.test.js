@@ -105,9 +105,9 @@ describe("complementConfig", () => {
       }
     });
 
-    it("conciliacion provides bank_reconciliation (not banking which is in app base)", () => {
+    it("conciliacion provides bank_reconciliation and the banking routes it runs on", () => {
       expect(COMPLEMENTS.conciliacion.features).toContain("bank_reconciliation");
-      expect(COMPLEMENTS.conciliacion.features).not.toContain("banking");
+      expect(COMPLEMENTS.conciliacion.features).toContain("banking");
     });
   });
 });

@@ -72,7 +72,8 @@ const COMPLEMENTS = {
     id: "conciliacion",
     name: "Conciliación Bancaria",
     price: 2000,
-    features: ["bank_reconciliation"],
+    // Reconciliation runs on the banking routes, so it brings banking with it.
+    features: ["bank_reconciliation", "banking"],
   },
   whatsapp: {
     id: "whatsapp",
