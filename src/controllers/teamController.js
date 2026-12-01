@@ -7,6 +7,9 @@ const { sendError, handleServerError } = require("../utils/http");
 
 // Empty locationId means "sees every location". Admins always see every location.
 const resolveMemberLocation = async (tenantId, locationId, role) => {
+  if (!locationId && role === "sucursal") {
+    return { error: "Un usuario de sucursal debe tener un lugar asignado." };
+  }
   if (!locationId) return { location: null };
   if (role === "admin") {
     return { error: "Un administrador ve todos los lugares: no se le asigna uno." };
@@ -16,7 +19,11 @@ const resolveMemberLocation = async (tenantId, locationId, role) => {
   return { location: place._id };
 };
 
+// Every role a team member can hold. Missing one here silently downgrades it to "lectura".
+const VALID_ROLES = ["admin", "ventas", "deposito", "contabilidad", "lectura", "sucursal"];
+
 const ROLE_LABELS = {
+  sucursal: "Sucursal",
   admin: "Administrador",
   ventas: "Ventas",
   deposito: "Depósito",
@@ -67,7 +74,7 @@ exports.createTeamMember = async (req, res) => {
       });
     }
 
-    const validRoles = ["admin", "ventas", "deposito", "contabilidad", "lectura"];
+    const validRoles = VALID_ROLES;
     const cleanRole = validRoles.includes(role) ? role : "lectura";
 
     const existing = await User.findOne({ email: cleanEmail });
@@ -121,7 +128,7 @@ exports.updateTeamMember = async (req, res) => {
       });
     }
 
-    const validRoles = ["admin", "ventas", "deposito", "contabilidad", "lectura"];
+    const validRoles = VALID_ROLES;
 
     if (req.body.fullName) member.fullName = req.body.fullName.trim();
     if (req.body.role && validRoles.includes(req.body.role)) member.role = req.body.role;
@@ -167,3 +174,5 @@ exports.deleteTeamMember = async (req, res) => {
     return handleServerError(res, error, "Error al desactivar usuario");
   }
 };
+
+exports.VALID_ROLES = VALID_ROLES;

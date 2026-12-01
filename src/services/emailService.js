@@ -153,7 +153,6 @@ async function sendEmail({ to, subject, html, text }) {
       html,
       headers: {
         "X-Mailer": "Fint Suite",
-        "Precedence": "bulk",
         "List-Unsubscribe": `<mailto:unsubscribe@padexa.online?subject=unsubscribe-${encodeURIComponent(to)}>`,
       },
     });
