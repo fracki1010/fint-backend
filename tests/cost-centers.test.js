@@ -59,6 +59,8 @@ async function bootstrapAndGetToken() {
     ],
   });
 
+  // Fully equipped test tenant: the paid complements that gate these routes.
+  await require("../src/models/tenant.model").updateMany({}, { $set: { complements: ["bancos", "proveedores", "presupuestos"] } });
   return bootstrapResponse.body.token;
 }
 

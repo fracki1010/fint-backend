@@ -31,7 +31,7 @@ const resolveTenantBySender = async (senderId) => {
     return { senderNumber, access: "ambiguous", tenantId: null };
 
   // The assistant is a paid complement: the tenant must have it active, not just the switch on.
-  const tenant = await Tenant.findById(matches[0].tenant).select("complements").lean();
+  const tenant = await Tenant.findById(matches[0].tenant).select("complements legacyFeatures").lean();
   if (!tenantFeatures(tenant).includes("whatsapp")) {
     return { senderNumber, access: "feature_disabled", tenantId: null };
   }

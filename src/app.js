@@ -100,7 +100,7 @@ function createApp(options = {}) {
   app.use("/api/cash-closing", authMiddleware, planMiddleware.requireFeature("cash_management"), require("./routes/cashClosingRoutes"));
   app.use("/api/cash-movements", authMiddleware, planMiddleware.requireFeature("cash_management"), require("./routes/cashMovementRoutes"));
   app.use("/api/quotes", authMiddleware, planMiddleware.requireFeature("quotes"), require("./routes/quoteRoutes"));
-  app.use("/api/banking", authMiddleware, require("./routes/bankingRoutes"));
+  app.use("/api/banking", authMiddleware, planMiddleware.requireFeature("banking"), require("./routes/bankingRoutes"));
   app.use(
     "/api/payment-orders",
     authMiddleware,
