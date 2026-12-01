@@ -91,4 +91,25 @@ describe("sucursal sales go to Consumidor Final only", () => {
 
     expect([200, 201]).toContain(res.status);
   });
+
+  it("never returns catalog prices or costs to a sucursal user", async () => {
+    const list = await request(app)
+      .get("/api/products")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", "10.0.0.3");
+    expect(list.status).toBe(200);
+    const item = list.body.find((p) => p.name === "Agua");
+    expect(item).toBeTruthy();
+    for (const field of ["price", "cost", "costPrice", "priceTiers"]) {
+      expect(item).not.toHaveProperty(field);
+    }
+
+    const detail = await request(app)
+      .get(`/api/products/${productId}`)
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", "10.0.0.4");
+    expect(detail.status).toBe(200);
+    expect(detail.body.product).not.toHaveProperty("costPrice");
+    expect(detail.body.product).not.toHaveProperty("price");
+  });
 });
