@@ -94,16 +94,17 @@ describe("transferStock", () => {
     expect(await StockMovement.countDocuments({ type: "TRANSFERENCIA" })).toBe(0);
   });
 
-  it("rejects a branch as source and a deposit as target", async () => {
+  it("rejects a branch to branch transfer", async () => {
+    const otherBranch = await Location.create({ tenant, name: "Sucursal Sur", kind: "sucursal" });
     await expect(
       transferStock({
         tenantId: tenant,
         fromLocationId: gym._id,
-        toLocationId: deposit._id,
+        toLocationId: otherBranch._id,
         productId: product._id,
         quantity: 1,
       }),
-    ).rejects.toMatchObject({ code: "SOURCE_NOT_DEPOSIT" });
+    ).rejects.toMatchObject({ code: "INVALID_DIRECTION" });
   });
 
   it("rejects the same location on both sides and non-positive quantities", async () => {
