@@ -72,7 +72,8 @@ const voucherSchema = new mongoose.Schema(
 // Compound indexes for common queries and performance optimization
 
 // Index for order lookups with type (used when fetching vouchers for an order)
-voucherSchema.index({ order: 1, type: 1 });
+// Explicit name: the unique partial index below keeps the auto name order_1_type_1 (matches the production index).
+voucherSchema.index({ order: 1, type: 1 }, { name: "order_1_type_1_all" });
 
 // Unique index to prevent duplicate voucher numbers per tenant
 voucherSchema.index({ tenant: 1, number: 1 }, { unique: true });
@@ -96,9 +97,6 @@ voucherSchema.index(
   {
     unique: true,
     partialFilterExpression: { status: "active" },
-    // Explicit name: the plain { order, type } index above would otherwise take the same
-    // auto-generated name and the unique constraint would silently never be created.
-    name: "order_1_type_1_active_unique",
   }
 );
 
