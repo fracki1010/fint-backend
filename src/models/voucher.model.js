@@ -96,6 +96,9 @@ voucherSchema.index(
   {
     unique: true,
     partialFilterExpression: { status: "active" },
+    // Explicit name: the plain { order, type } index above would otherwise take the same
+    // auto-generated name and the unique constraint would silently never be created.
+    name: "order_1_type_1_active_unique",
   }
 );
 
