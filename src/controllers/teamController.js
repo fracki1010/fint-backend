@@ -37,6 +37,7 @@ const toPublicUser = (u) => ({
   email: u.email,
   role: u.role,
   roleLabel: ROLE_LABELS[u.role] || u.role,
+  commissionPercent: u.commissionPercent ?? 0,
   isActive: u.isActive,
   lastLoginAt: u.lastLoginAt,
   createdAt: u.createdAt,
@@ -141,6 +142,13 @@ exports.updateTeamMember = async (req, res) => {
         return sendError(res, { status: 400, code: "INVALID_LOCATION", message: placement.error });
       }
       member.location = placement.location;
+    }
+    if (req.body.commissionPercent !== undefined) {
+      const percent = Number(req.body.commissionPercent);
+      if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+        return sendError(res, { status: 400, code: "INVALID_COMMISSION", message: "El porcentaje debe estar entre 0 y 100." });
+      }
+      member.commissionPercent = percent;
     }
     if (typeof req.body.isActive === "boolean") member.isActive = req.body.isActive;
     if (req.body.password && req.body.password.length >= 6) {

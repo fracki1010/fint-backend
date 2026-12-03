@@ -15,6 +15,8 @@ const cashClosingService = require("../services/cashClosingService");
 const { HttpError, sendError, handleServerError } = require("../utils/http");
 const { findUncoveredItem } = require("../utils/stockDemand");
 const { findCentralDepositId, adjustLocationStock } = require("../services/stockLocationService");
+const { sellerCommission } = require("../services/commissionService");
+const User = require("../models/user.model");
 
 // Valid price tier values
 const VALID_PRICE_TIERS = ["retail", "wholesale", "distributor"];
@@ -485,7 +487,7 @@ const orderForRequester = (req, order) => {
   if (!order || req.user?.role !== "sucursal") return order;
 
   const plain = order.toObject ? order.toObject() : { ...order };
-  const { totalAmount, notes, ...rest } = plain;
+  const { totalAmount, notes, commission, commissionPercent, ...rest } = plain;
   const client = rest.client && typeof rest.client === "object"
     ? (({ debt, creditLimit, ...safe }) => safe)(rest.client)
     : rest.client;
@@ -706,6 +708,14 @@ exports.createOrder = async (req, res) => {
       ? normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
       : requestedTotal;
 
+    // Sucursal sellers earn a commission on the margin; the percent is snapshotted on the order.
+    let commissionPercent = 0;
+    if (isSucursalSale && actorUserId) {
+      const seller = await User.findById(actorUserId).select("commissionPercent").session(session).lean();
+      commissionPercent = seller?.commissionPercent || 0;
+    }
+    const commission = isSucursalSale ? sellerCommission(normalizedItems, commissionPercent) : 0;
+
     const newOrder = new Order({
       tenant: tenantId,
       location: req.user?.location || null,
@@ -721,6 +731,8 @@ exports.createOrder = async (req, res) => {
       costCenter: costCenter || null,
       location: req.user?.location || null,
       seller: actorUserId || null,
+      commissionPercent,
+      commission,
       ...buildStatePatch(
         {
           salesStatus: nextSalesStatus,

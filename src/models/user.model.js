@@ -39,6 +39,13 @@ const userSchema = new mongoose.Schema(
       enum: ["admin", "ventas", "deposito", "contabilidad", "lectura", "sucursal"],
       default: "admin",
     },
+    // Percent of the margin on the sales this user makes (sucursal sellers). Set by admins.
+    commissionPercent: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
     isSuperAdmin: {
       type: Boolean,
       default: false,

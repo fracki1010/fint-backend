@@ -63,6 +63,9 @@ const orderSchema = new mongoose.Schema(
     // take stock from that location (LocationStock) instead of the tenant-wide stock only.
     location: { type: mongoose.Schema.Types.ObjectId, ref: "Location", default: null },
     seller: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    // Snapshot taken at sale time: the seller's percent and the commission amount (margin based).
+    commissionPercent: { type: Number, default: 0 },
+    commission: { type: Number, default: 0 },
     imageUrl: { type: String }, // Aquí guardaremos la foto del pedido si la hay
     source: {
       type: String,
