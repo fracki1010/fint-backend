@@ -51,10 +51,10 @@ describe("superAdminController - getAnalytics", () => {
 
     const response = res.json.mock.calls[0][0];
     expect(response.success).toBe(true);
-    // APP_BASE = 200, team_10 = 100, expansion = 100
-    // T1: 200, T2: 300, T3: 400 => total MRR = 900
-    expect(response.analytics.revenue.mrr).toBe(900);
-    expect(response.analytics.revenue.arr).toBe(10800);
+    // APP_BASE = 8000, team_10 = 4000, expansion = 4000 (complementConfig prices)
+    // T1: 8000, T2: 12000, T3: 16000 => total MRR = 36000
+    expect(response.analytics.revenue.mrr).toBe(36000);
+    expect(response.analytics.revenue.arr).toBe(432000);
   });
 
   it("includes only active tenants in MRR", async () => {
@@ -66,8 +66,8 @@ describe("superAdminController - getAnalytics", () => {
     await getAnalytics(req, res);
 
     const response = res.json.mock.calls[0][0];
-    // Only active: 200 + 100 = 300
-    expect(response.analytics.revenue.mrr).toBe(300);
+    // Only active: 8000 + api (4000) = 12000
+    expect(response.analytics.revenue.mrr).toBe(12000);
   });
 });
 
