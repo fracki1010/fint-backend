@@ -206,14 +206,30 @@ const buildStatePatch = (payload, currentOrder) => {
   return patch;
 };
 
-const resolveOrderItemsWithCostSnapshot = async (items, tenantId, session, clientPriceList = "retail") => {
+// Sucursal sales are priced by the server at our catalog price (the retail price, or the presentation's).
+const catalogPriceFor = (product, presentationId) => {
+  if (!presentationId) return resolveProductPrice(product, "retail");
+  const presentation = product.presentations?.id(presentationId);
+  if (!presentation) {
+    throw new HttpError(400, "PRESENTATION_NOT_FOUND", "La presentación no pertenece al producto.");
+  }
+  return Number(presentation.price) || 0;
+};
+
+const resolveOrderItemsWithCostSnapshot = async (
+  items,
+  tenantId,
+  session,
+  clientPriceList = "retail",
+  { catalogPriceOnly = false } = {},
+) => {
   const normalizedItems = [];
 
   for (const rawItem of items || []) {
     const normalized = {
       product: rawItem.product,
       quantity: Number(rawItem.quantity) || 0,
-      price: Number(rawItem.price) || 0,
+      price: catalogPriceOnly ? 0 : Number(rawItem.price) || 0,
       unitCostAtSale: 0,
       presentationId: rawItem.presentationId || null,
     };
@@ -225,7 +241,7 @@ const resolveOrderItemsWithCostSnapshot = async (items, tenantId, session, clien
         _id: rawItem.productId,
         tenant: tenantId,
       })
-        .select("_id name costPrice price priceTiers")
+        .select("_id name costPrice price priceTiers presentations")
         .session(session);
     }
 
@@ -234,7 +250,7 @@ const resolveOrderItemsWithCostSnapshot = async (items, tenantId, session, clien
         name: rawItem.product,
         tenant: tenantId,
       })
-        .select("_id name costPrice price priceTiers")
+        .select("_id name costPrice price priceTiers presentations")
         .session(session);
     }
 
@@ -244,11 +260,19 @@ const resolveOrderItemsWithCostSnapshot = async (items, tenantId, session, clien
       normalized.unitCostAtSale = Number(matchedProduct.costPrice) || 0;
 
       // Apply price tier resolution if no explicit price provided in request
-      if (!rawItem.price && rawItem.price !== 0) {
+      if (catalogPriceOnly) {
+        normalized.price = catalogPriceFor(matchedProduct, rawItem.presentationId);
+        if (normalized.price <= 0) {
+          throw new HttpError(400, "PRICE_NOT_SET", `"${matchedProduct.name}" no tiene precio de venta.`);
+        }
+      } else if (!rawItem.price && rawItem.price !== 0) {
         normalized.price = resolveProductPrice(matchedProduct, clientPriceList);
       }
-    } else if (rawItem.productId) {
-      normalized.productId = rawItem.productId;
+    } else {
+      if (catalogPriceOnly) {
+        throw new HttpError(404, "PRODUCT_NOT_FOUND", "Producto no encontrado.");
+      }
+      if (rawItem.productId) normalized.productId = rawItem.productId;
     }
 
     normalizedItems.push(normalized);
@@ -391,7 +415,7 @@ const revertStockForOrder = async (order, session, source, tenantId) => {
 };
 
 const populateOrderWithMovements = async (orderId, tenantId) => {
-  const order = await Order.findOne({ _id: orderId, tenant: tenantId }).populate("client");
+  const order = await Order.findOne({ _id: orderId, tenant: tenantId }).populate("client").populate("seller", "fullName");
   const movements = await StockMovement.find({ order: orderId, tenant: tenantId })
     .populate("product", "name sku")
     .sort({ createdAt: -1 });
@@ -494,7 +518,7 @@ exports.getOrders = async (req, res) => {
 
     if (!hasPagination) {
       const orders = await Order.find(userFilter)
-        .populate("client")
+        .populate("client").populate("seller", "fullName")
         .sort({ createdAt: -1 });
       return res.json(orders.map((o) => orderForRequester(req, o)));
     }
@@ -505,7 +529,7 @@ exports.getOrders = async (req, res) => {
 
     const [orders, total] = await Promise.all([
       Order.find(userFilter)
-        .populate("client")
+        .populate("client").populate("seller", "fullName")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit),
@@ -624,7 +648,7 @@ exports.createOrder = async (req, res) => {
     const {
       client,
       items,
-      totalAmount,
+      totalAmount: requestedTotal,
       status,
       imageUrl,
       source,
@@ -675,7 +699,12 @@ exports.createOrder = async (req, res) => {
       tenantId,
       session,
       clientPriceList,
+      { catalogPriceOnly: isSucursalSale },
     );
+    // Sucursal: the amount comes from our catalog prices, never from what the request says.
+    const totalAmount = isSucursalSale
+      ? normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
+      : requestedTotal;
 
     const newOrder = new Order({
       tenant: tenantId,

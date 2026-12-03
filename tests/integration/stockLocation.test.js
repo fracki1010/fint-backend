@@ -94,17 +94,24 @@ describe("transferStock", () => {
     expect(await StockMovement.countDocuments({ type: "TRANSFERENCIA" })).toBe(0);
   });
 
-  it("rejects a branch to branch transfer", async () => {
+  it("moves stock from one sucursal to another", async () => {
     const otherBranch = await Location.create({ tenant, name: "Sucursal Sur", kind: "sucursal" });
-    await expect(
-      transferStock({
-        tenantId: tenant,
-        fromLocationId: gym._id,
-        toLocationId: otherBranch._id,
-        productId: product._id,
-        quantity: 1,
-      }),
-    ).rejects.toMatchObject({ code: "INVALID_DIRECTION" });
+    await LocationStock.updateOne(
+      { tenant, location: gym._id, product: product._id },
+      { $set: { stock: 3 } },
+      { upsert: true },
+    );
+    await transferStock({
+      tenantId: tenant,
+      fromLocationId: gym._id,
+      toLocationId: otherBranch._id,
+      productId: product._id,
+      quantity: 1,
+    });
+    const gymStock = await LocationStock.findOne({ location: gym._id, product: product._id }).lean();
+    const surStock = await LocationStock.findOne({ location: otherBranch._id, product: product._id }).lean();
+    expect(gymStock.stock).toBe(2);
+    expect(surStock.stock).toBe(1);
   });
 
   it("rejects the same location on both sides and non-positive quantities", async () => {

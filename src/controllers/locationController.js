@@ -11,7 +11,6 @@ const TRANSFER_ERROR_CODES = new Set([
   "SAME_LOCATION",
   "LOCATION_NOT_FOUND",
   "INVALID_DIRECTION",
-  "PAYMENT_ANSWER_REQUIRED",
   "PRODUCT_NOT_FOUND",
   "INSUFFICIENT_STOCK",
 ]);
@@ -174,8 +173,6 @@ exports.transfer = async (req, res) => {
       toLocationId: req.body.toLocationId,
       productId: req.body.productId,
       quantity: req.body.quantity,
-      paid: req.body.paid,
-      paymentMethod: req.body.paymentMethod,
     });
     return res.status(201).json(result);
   } catch (error) {

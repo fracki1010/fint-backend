@@ -98,7 +98,7 @@ describe("sucursal sales go to Consumidor Final only", () => {
     expect([200, 201]).toContain(res.status);
   });
 
-  it("never returns catalog prices or costs to a sucursal user", async () => {
+  it("shows a sucursal user our prices but never the cost", async () => {
     const list = await request(app)
       .get("/api/products")
       .set("Authorization", `Bearer ${sucursalToken}`)
@@ -106,7 +106,8 @@ describe("sucursal sales go to Consumidor Final only", () => {
     expect(list.status).toBe(200);
     const item = list.body.find((p) => p.name === "Agua");
     expect(item).toBeTruthy();
-    for (const field of ["price", "cost", "costPrice", "priceTiers"]) {
+    expect(item.price).toBeDefined();
+    for (const field of ["cost", "costPrice"]) {
       expect(item).not.toHaveProperty(field);
     }
 
@@ -116,6 +117,6 @@ describe("sucursal sales go to Consumidor Final only", () => {
       .set("X-Forwarded-For", "10.0.0.4");
     expect(detail.status).toBe(200);
     expect(detail.body.product).not.toHaveProperty("costPrice");
-    expect(detail.body.product).not.toHaveProperty("price");
+    expect(detail.body.product.price).toBeDefined();
   });
 });

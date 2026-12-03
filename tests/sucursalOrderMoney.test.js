@@ -108,6 +108,20 @@ describe("sucursal never sees order amounts", () => {
     expect(res.body.client).not.toHaveProperty("creditLimit");
   });
 
+  it("refuses a presentation that does not belong to the product (400, no sale)", async () => {
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", "10.1.0.9")
+      .send({
+        client: genericClientId,
+        items: [{ product: "Agua", productId, presentationId: new mongoose.Types.ObjectId().toString(), quantity: 1, price: 1 }],
+        totalAmount: 1,
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.error?.code ?? res.body.code).toBe("PRESENTATION_NOT_FOUND");
+  });
+
   it("lists and reads orders without amounts for sucursal", async () => {
     await Order.updateOne({ _id: orderId }, { paymentSplits: [{ method: "cash", amount: 160 }] });
 
@@ -149,8 +163,11 @@ describe("sucursal never sees order amounts", () => {
       .set("X-Forwarded-For", "10.1.0.5");
     expect(list.status).toBe(200);
     const order = list.body.find((o) => o._id === orderId);
-    expect(order.totalAmount).toBe(160);
-    expect(order.items[0].price).toBe(80);
+    // Priced by the server at our catalog price (100 x 2), not the 80 the request sent.
+    expect(order.totalAmount).toBe(200);
+    expect(order.items[0].price).toBe(100);
+    // The admin sees who sold it.
+    expect(order.seller.fullName).toBe("Vendedor");
     expect(order.items[0].unitCostAtSale).toBeDefined();
   });
 });

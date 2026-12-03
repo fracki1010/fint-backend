@@ -352,7 +352,7 @@ exports.getProducts = async (req, res) => {
     // If no page/limit params, return ALL products (for form dropdowns)
     if (req.query.page === undefined && req.query.limit === undefined) {
       const allProducts = await withPlaceStock(req, await Product.find(filter).sort({ name: 1 }));
-      return res.json(hidesMoney(req) ? allProducts.map(withoutMoney) : allProducts);
+      return res.json(hidesCost(req) ? allProducts.map(withoutCost) : allProducts);
     }
 
     const page = Math.max(Number(req.query.page) || 1, 1);
@@ -368,7 +368,7 @@ exports.getProducts = async (req, res) => {
     const totalPages = Math.ceil(total / limit) || 1;
 
     return res.json({
-      products: hidesMoney(req) ? products.map(withoutMoney) : products,
+      products: hidesCost(req) ? products.map(withoutCost) : products,
       totalPages,
       currentPage: page,
       total,
@@ -379,8 +379,8 @@ exports.getProducts = async (req, res) => {
   }
 };
 
-// A sucursal user sells at a price it types, so it never receives catalog prices or costs.
-const hidesMoney = (req) => req.user?.role === "sucursal";
+// A sucursal user sells at our catalog price, so it sees prices but never the cost.
+const hidesCost = (req) => req.user?.role === "sucursal";
 
 // A sucursal sells from its own place, so its stock is the place stock, not the tenant total.
 const withPlaceStock = async (req, products) => {
@@ -398,13 +398,11 @@ const withPlaceStock = async (req, products) => {
   });
 };
 
-const withoutMoney = (product) => {
+const withoutCost = (product) => {
   const data = typeof product.toObject === "function" ? product.toObject() : { ...product };
-  delete data.price;
   delete data.cost;
   delete data.costPrice;
-  delete data.priceTiers;
-  data.presentations = (data.presentations || []).map(({ price, cost, priceTiers, ...rest }) => rest);
+  data.presentations = (data.presentations || []).map(({ cost, ...rest }) => rest);
   return data;
 };
 
@@ -425,7 +423,7 @@ exports.getProductById = async (req, res) => {
       });
     }
     const [withStock] = await withPlaceStock(req, [product]);
-    res.json({ product: hidesMoney(req) ? withoutMoney(withStock) : withStock });
+    res.json({ product: hidesCost(req) ? withoutCost(withStock) : withStock });
   } catch (error) {
     return handleServerError(res, error, "Error al obtener el producto");
   }
