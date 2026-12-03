@@ -7,6 +7,7 @@ const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
 const ClientAccountEntry = require("../../../src/models/clientAccountEntry.model");
 const Client = require("../../../src/models/client.model");
+require("../../../src/models/order.model"); // registers "Order" for populate("order")
 const {
   allocatePayment,
   getClientBalance,
@@ -298,9 +299,9 @@ describe("accountService", () => {
 
       const [result1, result2] = await Promise.allSettled([promise1, promise2]);
 
-      // Both should succeed (transactions ensure consistency)
-      expect(result1.status).toBe("fulfilled");
-      expect(result2.status).toBe("fulfilled");
+      // 400 + 400 cannot both fit in a 500 charge: exactly one must succeed
+      const statuses = [result1.status, result2.status].sort();
+      expect(statuses).toEqual(["fulfilled", "rejected"]);
 
       // Verify final charge state
       const finalCharge = await ClientAccountEntry.findById(charge._id);
@@ -814,7 +815,7 @@ describe("accountService", () => {
 
       const creditStatus = await getCreditStatus(tenantId, clientId);
 
-      expect(creditStatus.clientId).toBe(clientId.toString());
+      expect(creditStatus.clientId.toString()).toBe(clientId.toString());
       expect(creditStatus.clientName).toBe("Test Client");
       expect(creditStatus.creditLimit).toBe(10000);
       expect(creditStatus.currentBalance).toBe(5000);

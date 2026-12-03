@@ -74,6 +74,9 @@ beforeAll(async () => {
   });
   const uri = mongoServer.getUri();
   await mongoose.connect(uri);
+  // Wait for background index builds: they change the catalog and make transactional
+  // writes fail with "catalog changes" on the in-memory replset.
+  await Promise.all(Object.values(mongoose.connection.models).map((m) => m.init()));
   app = createApp({ allowedOrigins: ["http://localhost:5173"] });
 });
 

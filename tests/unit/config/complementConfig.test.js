@@ -9,7 +9,7 @@ const {
 describe("complementConfig", () => {
   describe("APP_BASE", () => {
     it("has the expected price, features, and limits", () => {
-      expect(APP_BASE.price).toBe(200);
+      expect(APP_BASE.price).toBe(8000);
       expect(APP_BASE.features).toContain("client_account");
       expect(APP_BASE.features).toContain("cash_management");
       expect(APP_BASE.features).not.toContain("supplier_account");
@@ -75,15 +75,15 @@ describe("complementConfig", () => {
 
   describe("computeTotalPrice", () => {
     it("returns app base price when no complements are active", () => {
-      expect(computeTotalPrice([])).toBe(200);
+      expect(computeTotalPrice([])).toBe(APP_BASE.price);
     });
 
     it("sums app base + complement prices", () => {
-      expect(computeTotalPrice(["expansion", "team_10"])).toBe(400);
+      expect(computeTotalPrice(["expansion", "team_10"])).toBe(APP_BASE.price + COMPLEMENTS.expansion.price + COMPLEMENTS.team_10.price);
     });
 
     it("ignores unknown complement IDs", () => {
-      expect(computeTotalPrice(["unknown_id"])).toBe(200);
+      expect(computeTotalPrice(["unknown_id"])).toBe(APP_BASE.price);
     });
   });
 

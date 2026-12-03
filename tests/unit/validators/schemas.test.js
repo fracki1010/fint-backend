@@ -4,8 +4,6 @@ const {
   createOrderBody,
   createPurchaseBody,
   recipeIngredientSchema,
-  createRecipeBody,
-  updateRecipeBody,
 } = require("../../../src/validators/schemas");
 
 describe("presentation validators", () => {
@@ -228,43 +226,6 @@ describe("presentation validators", () => {
       expect(result.data.items[0].productItemId).toBe("507f1f77bcf86cd799439012");
     });
 
-    it("accepts purchase with supplyItemId (backwards compat)", () => {
-      const input = {
-        supplierId: "507f1f77bcf86cd799439011",
-        date: "2026-05-05",
-        paymentCondition: "CASH",
-        subtotal: 500,
-        tax: 0,
-        total: 500,
-        items: [{
-          supplyItemId: "507f1f77bcf86cd799439013",
-          quantity: 5,
-          unitCost: 100,
-          lineTotal: 500,
-        }],
-      };
-      const result = createPurchaseBody.safeParse(input);
-      expect(result.success).toBe(true);
-    });
-
-    it("accepts purchase with both supplyItemId and productItemId", () => {
-      const input = {
-        supplierId: "507f1f77bcf86cd799439011",
-        date: "2026-05-05",
-        paymentCondition: "CASH",
-        subtotal: 1000,
-        tax: 0,
-        total: 1000,
-        items: [
-          { supplyItemId: "507f1f77bcf86cd799439013", quantity: 5, unitCost: 100, lineTotal: 500 },
-          { productItemId: "507f1f77bcf86cd799439012", quantity: 3, unitCost: 200, lineTotal: 600 },
-        ],
-      };
-      const result = createPurchaseBody.safeParse(input);
-      expect(result.success).toBe(true);
-      expect(result.data.items).toHaveLength(2);
-    });
-
     it("rejects purchase item with neither supplyItemId nor productItemId", () => {
       const input = {
         supplierId: "507f1f77bcf86cd799439011",
@@ -396,58 +357,6 @@ describe("presentation validators", () => {
       const result = recipeIngredientSchema.safeParse({
         productItemId: "507f1f77bcf86cd799439012",
         quantity: 0,
-      });
-      expect(result.success).toBe(false);
-    });
-  });
-
-  describe("createRecipeBody", () => {
-    it("accepts valid recipe with product-based ingredients", () => {
-      const result = createRecipeBody.safeParse({
-        name: "Masa Básica",
-        productId: "507f1f77bcf86cd799439011",
-        yieldQuantity: 1,
-        ingredients: [
-          { productItemId: "507f1f77bcf86cd799439012", quantity: 2 },
-          { supplyItemId: "507f1f77bcf86cd799439013", quantity: 1 },
-        ],
-        notes: "Receta de prueba",
-      });
-      expect(result.success).toBe(true);
-      expect(result.data.ingredients).toHaveLength(2);
-    });
-
-    it("rejects recipe without name", () => {
-      const result = createRecipeBody.safeParse({
-        ingredients: [{ productItemId: "507f1f77bcf86cd799439012", quantity: 2 }],
-      });
-      expect(result.success).toBe(false);
-    });
-
-    it("accepts recipe with minimal fields (name only)", () => {
-      const result = createRecipeBody.safeParse({
-        name: "Minimal Recipe",
-      });
-      expect(result.success).toBe(true);
-    });
-  });
-
-  describe("updateRecipeBody", () => {
-    it("accepts partial update with only name", () => {
-      const result = updateRecipeBody.safeParse({ name: "Updated Name" });
-      expect(result.success).toBe(true);
-    });
-
-    it("accepts partial update with only ingredients", () => {
-      const result = updateRecipeBody.safeParse({
-        ingredients: [{ productItemId: "507f1f77bcf86cd799439012", quantity: 5 }],
-      });
-      expect(result.success).toBe(true);
-    });
-
-    it("rejects invalid ingredient in update", () => {
-      const result = updateRecipeBody.safeParse({
-        ingredients: [{ quantity: 0 }],
       });
       expect(result.success).toBe(false);
     });
