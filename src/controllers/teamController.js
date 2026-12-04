@@ -1,8 +1,12 @@
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 
 const User = require("../models/user.model");
 const Location = require("../models/location.model");
+const Setting = require("../models/setting.model");
 const { unusablePasswordHash } = require("../services/invitationService");
+const { sendEmail, buildMemberWelcomeEmail } = require("../services/emailService");
+const { logError } = require("../utils/logger");
 const { sendError, handleServerError } = require("../utils/http");
 
 // Empty locationId means "sees every location". Admins always see every location.
@@ -66,8 +70,10 @@ exports.createTeamMember = async (req, res) => {
     const cleanPassword = password?.toString();
 
     // With withInvitation the person sets their own password from the link, so none is needed here.
+    // With passwordType "auto" the server generates the password and emails it to the member.
     const withInvitation = req.body.withInvitation === true;
-    if (!cleanName || !cleanEmail || (!withInvitation && (!cleanPassword || cleanPassword.length < 6))) {
+    const autoPassword = !withInvitation && req.body.passwordType === "auto";
+    if (!cleanName || !cleanEmail || (!withInvitation && !autoPassword && (!cleanPassword || cleanPassword.length < 6))) {
       return sendError(res, {
         status: 400,
         code: "VALIDATION_ERROR",
@@ -92,9 +98,10 @@ exports.createTeamMember = async (req, res) => {
       return sendError(res, { status: 400, code: "INVALID_LOCATION", message: placement.error });
     }
 
+    const tempPassword = autoPassword ? crypto.randomBytes(9).toString("base64url") : null;
     const passwordHash = withInvitation
       ? await unusablePasswordHash()
-      : await bcrypt.hash(cleanPassword, 10);
+      : await bcrypt.hash(tempPassword || cleanPassword, 10);
     const member = await User.create({
       tenant: tenantId,
       fullName: cleanName,
@@ -105,7 +112,27 @@ exports.createTeamMember = async (req, res) => {
       isSuperAdmin: false,
     });
 
-    return res.status(201).json(toPublicUser(member));
+    // Best-effort: the member exists even if the mail fails. The admin can then set a password.
+    let emailSent = false;
+    if (tempPassword) {
+      try {
+        const settings = await Setting.findOne({ tenant: tenantId }).select("storeName").lean();
+        const { subject, html, text } = buildMemberWelcomeEmail({
+          businessName: settings?.storeName || "Fint Suite",
+          memberName: cleanName,
+          email: cleanEmail,
+          roleLabel: cleanRole,
+          tempPassword,
+          loginUrl: process.env.FRONTEND_URL || "",
+        });
+        await sendEmail({ to: cleanEmail, subject, html, text });
+        emailSent = true;
+      } catch (error) {
+        logError("team_member_welcome_email_failed", { email: cleanEmail, error: error.message });
+      }
+    }
+
+    return res.status(201).json({ ...toPublicUser(member), emailSent });
   } catch (error) {
     return handleServerError(res, error, "Error al crear miembro del equipo");
   }

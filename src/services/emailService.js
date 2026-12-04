@@ -183,8 +183,36 @@ async function verifyEmailConnection() {
   }
 }
 
+// Sent to a team member created with an automatic password. The admin never sees that password.
+function buildMemberWelcomeEmail({ businessName, memberName, email, roleLabel, tempPassword, loginUrl }) {
+  const subject = `Te agregaron a ${businessName} en Fint Suite`;
+  const link = loginUrl ? `<p><a href="${loginUrl}">Entrar a Fint Suite</a></p>` : "";
+  const html = `
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${subject}</title></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 0; padding: 24px;">
+  <h2 style="margin: 0 0 12px;">Hola ${memberName}</h2>
+  <p>Te agregaron a <strong>${businessName}</strong> con el rol <strong>${roleLabel}</strong>.</p>
+  <p><strong>Email:</strong> ${email}<br><strong>Contraseña temporal:</strong> ${tempPassword}</p>
+  <p>Cambiala después de entrar.</p>
+  ${link}
+</body>
+</html>`;
+  const text = [
+    `Hola ${memberName}`,
+    `Te agregaron a ${businessName} con el rol ${roleLabel}.`,
+    `Email: ${email}`,
+    `Contraseña temporal: ${tempPassword}`,
+    "Cambiala después de entrar.",
+    loginUrl ? `Entrar: ${loginUrl}` : "",
+  ].filter(Boolean).join("\n");
+  return { subject, html, text };
+}
+
 module.exports = {
   sendEmail,
   buildWelcomeEmail,
+  buildMemberWelcomeEmail,
   verifyEmailConnection,
 };
