@@ -10,6 +10,7 @@ const {
   isProduction,
 } = require("../config/runtime");
 const { sendError, handleServerError } = require("../utils/http");
+const { ensureCentralDeposit } = require("../services/stockLocationService");
 const {
   deriveEnabledFeatures,
   deriveLimits,
@@ -98,6 +99,7 @@ const createUserInternal = async ({
     limits: deriveLimits([]),
     trialEndsAt,
   });
+  await ensureCentralDeposit(tenant._id);
 
   const user = await User.create({
     tenant: tenant._id,

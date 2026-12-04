@@ -106,6 +106,20 @@ const findCentralDepositId = async (tenantId) => {
   return deposit?._id || null;
 };
 
+// Every tenant has a central deposit: created at registration and used by products and sales.
+const ensureCentralDeposit = async (tenantId) => {
+  const existing = await findCentralDepositId(tenantId);
+  if (existing) return existing;
+  try {
+    const created = await Location.create({ tenant: tenantId, name: "Depósito central", kind: "deposito" });
+    return created._id;
+  } catch (error) {
+    // Concurrent creation: the deposit exists now
+    if (error.code !== 11000) throw error;
+    return findCentralDepositId(tenantId);
+  }
+};
+
 // The owner loads stock received into a deposit. It is new goods, so the tenant total grows with it.
 const loadDepositStock = async ({ tenantId, depositId, productId, quantity, reason = "Carga de stock" }) => {
   const qty = Number(quantity);
@@ -180,4 +194,4 @@ const adjustLocationStock = async ({ tenantId, locationId, productId, delta, ses
   );
 };
 
-module.exports = { transferStock, loadDepositStock, findCentralDepositId, adjustLocationStock };
+module.exports = { transferStock, loadDepositStock, findCentralDepositId, ensureCentralDeposit, adjustLocationStock };

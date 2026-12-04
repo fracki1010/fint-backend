@@ -1,5 +1,6 @@
 const { Product, UNIT_OPTIONS } = require("../models/product.model");
 const LocationStock = require("../models/locationStock.model");
+const { ensureCentralDeposit, adjustLocationStock } = require("../services/stockLocationService");
 const Location = require("../models/location.model");
 const {
   createAndDispatchNotification,
@@ -539,6 +540,14 @@ exports.createProduct = async (req, res) => {
 
     const newProduct = new Product(payload);
     await newProduct.save();
+    // Every product lives in the central deposit, even before it has stock.
+    const centralDepositId = await ensureCentralDeposit(tenantId);
+    await adjustLocationStock({
+      tenantId,
+      locationId: centralDepositId,
+      productId: newProduct._id,
+      delta: newProduct.stock || 0,
+    });
     await createAndDispatchNotification({
       userId: req.user?._id,
       type: "success",
