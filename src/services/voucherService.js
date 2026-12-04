@@ -50,54 +50,39 @@ const getOrCreateCounter = async (tenantId, type, year = new Date().getFullYear(
  * @param {string} tenantId - Tenant ObjectId
  * @returns {Promise<Object>} { prefix, sequentialNumber, fullNumber, year }
  */
-const getNextNumber = async (type, tenantId) => {
+const ensureCounter = async (type, tenantId) => {
+  const currentYear = new Date().getFullYear();
+  // Prefix carries over from the latest previous year's counter, if any
+  const oldCounter = await VoucherCounter.findOne({ tenant: tenantId, type }).sort({ year: -1 });
+  const prefix = oldCounter?.prefix || DEFAULT_PREFIXES[type] || "DOC-";
+
+  try {
+    await VoucherCounter.updateOne(
+      { tenant: tenantId, type, year: currentYear },
+      { $setOnInsert: { prefix, lastNumber: 0 } },
+      { upsert: true }
+    );
+  } catch (error) {
+    // Concurrent upsert: the counter exists now, which is all we need
+    if (error.code !== 11000) throw error;
+  }
+};
+
+/**
+ * Reserves the next number. Must run inside the caller's transaction so a rollback releases it.
+ * @param {string} type - Voucher type
+ * @param {string} tenantId - Tenant ObjectId
+ * @param {mongoose.ClientSession} session - Transaction session
+ * @returns {Promise<Object>} { prefix, sequentialNumber, fullNumber, year }
+ */
+const getNextNumber = async (type, tenantId, session) => {
   const currentYear = new Date().getFullYear();
 
-  // First, try to find existing counter for current year
-  let counter = await VoucherCounter.findOne({
-    tenant: tenantId,
-    type,
-    year: currentYear,
-  });
-
-  if (counter) {
-    // Increment existing counter atomically
-    counter = await VoucherCounter.findOneAndUpdate(
-      { _id: counter._id },
-      { $inc: { lastNumber: 1 } },
-      { new: true }
-    );
-  } else {
-    // Create new counter for this year
-    // Check if there's a counter from a previous year to get the prefix
-    const oldCounter = await VoucherCounter.findOne({
-      tenant: tenantId,
-      type,
-    }).sort({ year: -1 });
-
-    const prefix = oldCounter?.prefix || DEFAULT_PREFIXES[type] || "DOC-";
-
-    try {
-      counter = await VoucherCounter.create({
-        tenant: tenantId,
-        type,
-        year: currentYear,
-        prefix,
-        lastNumber: 1,
-      });
-    } catch (error) {
-      // If duplicate key error, another request created it - fetch and increment
-      if (error.code === 11000) {
-        counter = await VoucherCounter.findOneAndUpdate(
-          { tenant: tenantId, type, year: currentYear },
-          { $inc: { lastNumber: 1 } },
-          { new: true }
-        );
-      } else {
-        throw error;
-      }
-    }
-  }
+  const counter = await VoucherCounter.findOneAndUpdate(
+    { tenant: tenantId, type, year: currentYear },
+    { $inc: { lastNumber: 1 } },
+    { returnDocument: "after", session }
+  );
 
   const sequentialNumber = counter.lastNumber;
   const fullNumber = `${counter.prefix}${String(sequentialNumber).padStart(6, "0")}`;
@@ -187,48 +172,67 @@ const generateVoucher = async (orderId, type, userId, options = {}) => {
   // Get client info
   const client = order.client || {};
 
-  // Get next number
-  const { fullNumber, sequentialNumber, year } = await getNextNumber(type, tenantId);
+  await ensureCounter(type, tenantId);
 
-  // Build file path
-  const { filePath } = buildVoucherFilePath({
-    tenantId,
-    type,
-    number: fullNumber,
-  });
+  // Number reservation and voucher insert share one transaction: a duplicate
+  // (concurrent request for the same order/type) aborts it, so no number is consumed.
+  const session = await mongoose.startSession();
+  let voucher;
+  try {
+    await session.withTransaction(async () => {
+      const { fullNumber, sequentialNumber, year } = await getNextNumber(type, tenantId, session);
 
-  // Generate PDF
-  await generateVoucherPdf({
-    voucherType: type,
-    voucherNumber: fullNumber,
-    order,
-    client,
-    store,
-    outputPath: filePath,
-  });
+      const { filePath } = buildVoucherFilePath({
+        tenantId,
+        type,
+        number: fullNumber,
+      });
 
-  // Build file URL (relative)
-  const fileUrl = `/api/vouchers/download/${path.basename(filePath)}`;
+      await generateVoucherPdf({
+        voucherType: type,
+        voucherNumber: fullNumber,
+        order,
+        client,
+        store,
+        outputPath: filePath,
+      });
 
-  // Create voucher record
-  const voucher = await Voucher.create({
-    tenant: tenantId,
-    order: orderId,
-    type,
-    number: fullNumber,
-    sequentialNumber,
-    year,
-    filePath,
-    fileUrl,
-    status: "active",
-    createdBy: userId,
-    metadata: {
-      clientName: client.name || client.phone || "Consumidor final",
-      clientTaxId: client.taxId || "",
-      totalAmount: order.totalAmount || 0,
-      itemCount: order.items?.length || 0,
-    },
-  });
+      // Build file URL (relative)
+      const fileUrl = `/api/vouchers/download/${path.basename(filePath)}`;
+
+      [voucher] = await Voucher.create(
+        [
+          {
+            tenant: tenantId,
+            order: orderId,
+            type,
+            number: fullNumber,
+            sequentialNumber,
+            year,
+            filePath,
+            fileUrl,
+            status: "active",
+            createdBy: userId,
+            metadata: {
+              clientName: client.name || client.phone || "Consumidor final",
+              clientTaxId: client.taxId || "",
+              totalAmount: order.totalAmount || 0,
+              itemCount: order.items?.length || 0,
+            },
+          },
+        ],
+        { session },
+      );
+    });
+  } catch (error) {
+    if (error.code === 11000 && skipIfExists) {
+      const existing = await Voucher.findOne({ order: orderId, type, status: "active", tenant: tenantId });
+      if (existing) return existing;
+    }
+    throw error;
+  } finally {
+    await session.endSession();
+  }
 
   return voucher;
 };
