@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const voucherService = require("../services/voucherService");
+const Order = require("../models/order.model");
 const fs = require("fs");
 const path = require("path");
 const { HttpError, sendError, handleServerError } = require("../utils/http");
@@ -48,6 +49,17 @@ exports.generateVouchersForOrder = async (req, res) => {
         status: 400,
         code: "INVALID_TYPES",
         message: `Tipos inválidos: ${invalidTypes.join(", ")}. Válidos: ${VALID_TYPES.join(", ")}`,
+      });
+    }
+
+    const orderExists =
+      mongoose.isValidObjectId(orderId) &&
+      (await Order.exists({ _id: orderId, tenant: tenantId }));
+    if (!orderExists) {
+      return sendError(res, {
+        status: 404,
+        code: "ORDER_NOT_FOUND",
+        message: "Orden no encontrada",
       });
     }
 

@@ -166,10 +166,10 @@ describe("Voucher API Integration", () => {
         });
 
       expect(response.status).toBe(201);
-      expect(response.body.vouchers).toHaveLength(1);
-      expect(response.body.vouchers[0].type).toBe("invoice");
-      expect(response.body.vouchers[0].number).toMatch(/^F-/);
-      expect(response.body.totalGenerated).toBe(1);
+      expect(response.body.data.vouchers).toHaveLength(1);
+      expect(response.body.data.vouchers[0].type).toBe("invoice");
+      expect(response.body.data.vouchers[0].number).toMatch(/^F-/);
+      expect(response.body.data.totalGenerated).toBe(1);
     });
 
     it("should create multiple vouchers in batch", async () => {
@@ -181,11 +181,11 @@ describe("Voucher API Integration", () => {
         });
 
       expect(response.status).toBe(201);
-      expect(response.body.vouchers).toHaveLength(3);
-      expect(response.body.totalGenerated).toBe(3);
+      expect(response.body.data.vouchers).toHaveLength(3);
+      expect(response.body.data.totalGenerated).toBe(3);
 
       // Verify all types
-      const types = response.body.vouchers.map((v) => v.type).sort();
+      const types = response.body.data.vouchers.map((v) => v.type).sort();
       expect(types).toEqual(["delivery_note", "invoice", "receipt"]);
     });
 
@@ -198,7 +198,7 @@ describe("Voucher API Integration", () => {
         });
 
       expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe("INVALID_VOUCHER_TYPES");
+      expect(response.body.error.code).toBe("VALIDATION_ERROR");
     });
 
     it("should return 400 for empty types array", async () => {
@@ -296,7 +296,7 @@ describe("Voucher API Integration", () => {
           types: ["invoice"],
         });
 
-      voucherId = response.body.vouchers[0]._id;
+      voucherId = response.body.data.vouchers[0]._id;
     });
 
     it("should download voucher PDF", async () => {
@@ -338,8 +338,8 @@ describe("Voucher API Integration", () => {
           types: ["invoice"],
         });
 
-      voucherId = response.body.vouchers[0]._id;
-      voucherNumber = response.body.vouchers[0].number;
+      voucherId = response.body.data.vouchers[0]._id;
+      voucherNumber = response.body.data.vouchers[0].number;
     });
 
     it("should void voucher with reason", async () => {
@@ -351,8 +351,8 @@ describe("Voucher API Integration", () => {
         });
 
       expect(response.status).toBe(200);
-      expect(response.body.voucher.status).toBe("voided");
-      expect(response.body.voucher.voidReason).toBe("Error en datos del cliente");
+      expect(response.body.data.status).toBe("voided");
+      expect(response.body.data.voidReason).toBe("Error en datos del cliente");
       expect(response.body.message).toContain("anulado");
     });
 
@@ -363,7 +363,7 @@ describe("Voucher API Integration", () => {
         .send({});
 
       expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe("VOID_REASON_REQUIRED");
+      expect(response.body.error.code).toBe("VALIDATION_ERROR");
     });
 
     it("should return 400 when reason is too short", async () => {
@@ -457,9 +457,9 @@ describe("Voucher API Integration", () => {
         .set("Authorization", `Bearer ${token}`);
 
       expect(response.status).toBe(200);
-      expect(response.body.vouchers).toHaveLength(3);
-      expect(response.body.total).toBe(3);
-      expect(response.body.page).toBe(1);
+      expect(response.body.data.vouchers).toHaveLength(3);
+      expect(response.body.data.total).toBe(3);
+      expect(response.body.data.page).toBe(1);
     });
 
     it("should filter by type", async () => {
@@ -467,8 +467,8 @@ describe("Voucher API Integration", () => {
         .get("/api/vouchers?type=invoice")
         .set("Authorization", `Bearer ${token}`);
 
-      expect(response.body.vouchers).toHaveLength(2);
-      expect(response.body.vouchers.every((v) => v.type === "invoice")).toBe(true);
+      expect(response.body.data.vouchers).toHaveLength(2);
+      expect(response.body.data.vouchers.every((v) => v.type === "invoice")).toBe(true);
     });
 
     it("should filter by status", async () => {
@@ -483,8 +483,8 @@ describe("Voucher API Integration", () => {
         .get("/api/vouchers?status=voided")
         .set("Authorization", `Bearer ${token}`);
 
-      expect(response.body.vouchers).toHaveLength(1);
-      expect(response.body.vouchers[0].status).toBe("voided");
+      expect(response.body.data.vouchers).toHaveLength(1);
+      expect(response.body.data.vouchers[0].status).toBe("voided");
     });
 
     it("should apply pagination limits", async () => {
@@ -492,8 +492,8 @@ describe("Voucher API Integration", () => {
         .get("/api/vouchers?limit=2")
         .set("Authorization", `Bearer ${token}`);
 
-      expect(response.body.vouchers).toHaveLength(2);
-      expect(response.body.hasNextPage).toBe(true);
+      expect(response.body.data.vouchers).toHaveLength(2);
+      expect(response.body.data.hasNextPage).toBe(true);
     });
   });
 
@@ -552,7 +552,7 @@ describe("Voucher API Integration", () => {
       expect(response.status).toBe(201);
 
       // Should start from 1 (or low number) for new year
-      const voucher = response.body.vouchers[0];
+      const voucher = response.body.data.vouchers[0];
       expect(voucher.sequentialNumber).toBeLessThan(100);
     });
   });
