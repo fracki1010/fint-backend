@@ -73,7 +73,10 @@ function createApp(options = {}) {
     require("./routes/supplierAccountRoutes"),
   );
   app.use("/api/team", authMiddleware, planMiddleware.requireFeature("team_management"), (req, res, next) => {
-    if (req.method === "POST") return planMiddleware.checkLimit("maxUsers")(req, res, next);
+    // Commission payments are not new users, so they skip the maxUsers limit.
+    if (req.method === "POST" && !req.path.endsWith("/commission-payments")) {
+      return planMiddleware.checkLimit("maxUsers")(req, res, next);
+    }
     next();
   }, require("./routes/teamRoutes"));
   app.use("/api/notifications", require("./routes/notificationRoutes"));
