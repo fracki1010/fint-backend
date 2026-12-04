@@ -115,6 +115,7 @@ function createApp(options = {}) {
   app.use(
     "/api/treasury",
     authMiddleware,
+    planMiddleware.requireFeature("banking"),
     roleMiddleware.requireRole("admin", "contabilidad"),
     require("./routes/treasuryRoutes"),
   );
