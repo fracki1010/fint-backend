@@ -1,5 +1,6 @@
 const { Product, UNIT_OPTIONS } = require("../models/product.model");
 const LocationStock = require("../models/locationStock.model");
+const Location = require("../models/location.model");
 const {
   createAndDispatchNotification,
 } = require("../services/notificationService");
@@ -428,6 +429,51 @@ exports.getProductById = async (req, res) => {
     res.json({ product: hidesCost(req) ? withoutCost(withStock) : withStock });
   } catch (error) {
     return handleServerError(res, error, "Error al obtener el producto");
+  }
+};
+
+// Stock of one product in every active place of the tenant (owner only).
+exports.getProductLocationStock = async (req, res) => {
+  try {
+    const tenantId = req.user?.tenant;
+    const product = await Product.findOne({ _id: req.params.id, tenant: tenantId })
+      .select("stock unitOfMeasure presentations")
+      .lean();
+    if (!product) {
+      return sendError(res, {
+        status: 404,
+        code: "PRODUCT_NOT_FOUND",
+        message: "Producto no encontrado",
+      });
+    }
+    const [locations, rows] = await Promise.all([
+      Location.find({ tenant: tenantId, isActive: { $ne: false } }).select("name kind").lean(),
+      LocationStock.find({ tenant: tenantId, product: product._id }).select("location stock").lean(),
+    ]);
+    const stockByLocation = new Map(rows.map((row) => [String(row.location), row.stock]));
+    // Our central deposit first, then the sucursales by name.
+    const places = locations
+      .map((loc) => ({
+        locationId: loc._id,
+        name: loc.name,
+        kind: loc.kind,
+        stock: stockByLocation.get(String(loc._id)) ?? 0,
+      }))
+      .sort((a, b) => {
+        if (a.kind !== b.kind) return a.kind === "deposito" ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+
+    res.json({
+      unitOfMeasure: product.unitOfMeasure || "unidad",
+      tenantStock: product.stock ?? 0,
+      presentations: (product.presentations || [])
+        .filter((pr) => pr.isActive !== false)
+        .map((pr) => ({ _id: pr._id, name: pr.name, equivalentQty: pr.equivalentQty })),
+      places,
+    });
+  } catch (error) {
+    return handleServerError(res, error, "Error al obtener el stock por lugar");
   }
 };
 
