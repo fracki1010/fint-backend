@@ -176,6 +176,7 @@ const createOrderBody = z.object({
   salesStatus: z.enum(["Pendiente", "Confirmada", "Cancelada"]).optional(),
   paymentStatus: z.enum(["Pendiente", "Parcial", "Pagado"]).optional(),
   paymentMethod: z.string().trim().optional(),
+  paymentSplits: z.array(z.object({ method: z.string().trim(), amount: z.coerce.number() })).optional(),
   deliveryStatus: z.enum(["Pendiente", "Preparando", "Entregada"]).optional(),
   notes: z.string().trim().optional(),
   imageUrl: z.string().trim().optional(),

@@ -1,6 +1,6 @@
 /**
- * @fileoverview A sucursal user only sells. It cannot record a payment method or splits,
- * cannot generate comprobantes, and cannot read or create vouchers. Admin keeps both abilities.
+ * @fileoverview A sucursal user sells at catalog prices. It may record a complete payment and deliver at once,
+ * but cannot generate comprobantes, and cannot read or create vouchers. Admin keeps both abilities.
  */
 
 const mongoose = require("mongoose");
@@ -39,7 +39,7 @@ afterAll(async () => {
   if (mongoServer) await mongoServer.stop();
 });
 
-describe("sucursal only sells: no payment method, no comprobantes", () => {
+describe("sucursal sells with payment, no comprobantes", () => {
   let sucursalToken;
   let adminToken;
   let genericClientId;
@@ -49,12 +49,13 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
 
   const nextIp = () => `10.3.0.${++ip}`;
 
+  // The catalog price of "Agua" is 100: the server ignores the body price and total for sucursal.
   const sellBody = (extra = {}) => ({
     client: genericClientId,
     items: [{ product: "Agua", productId, quantity: 1, price: 80 }],
-    totalAmount: 80,
+    totalAmount: 100,
     paymentMethod: "cash",
-    paymentSplits: [{ method: "cash", amount: 80 }],
+    paymentSplits: [{ method: "cash", amount: 100 }],
     ...extra,
   });
 
@@ -95,7 +96,21 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
     placeId = place._id.toString();
   });
 
-  it("sucursal sale is stored Pendiente with no method or splits, even if the body sends them", async () => {
+  it("sucursal sale without payment is stored Pendiente with no method or splits", async () => {
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", nextIp())
+      .send(sellBody({ paymentMethod: undefined, paymentSplits: [] }));
+
+    expect([200, 201]).toContain(res.status);
+    const stored = await Order.findById(res.body._id).lean();
+    expect(stored.paymentStatus).toBe("Pendiente");
+    expect(stored.paymentMethod || "").toBe("");
+    expect(stored.paymentSplits).toEqual([]);
+  });
+
+  it("sucursal sale paid in full is stored Pagado with its method and splits", async () => {
     const res = await request(app)
       .post("/api/orders")
       .set("Authorization", `Bearer ${sucursalToken}`)
@@ -104,9 +119,45 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
 
     expect([200, 201]).toContain(res.status);
     const stored = await Order.findById(res.body._id).lean();
-    expect(stored.paymentStatus).toBe("Pendiente");
-    expect(stored.paymentMethod || "").toBe("");
-    expect(stored.paymentSplits).toEqual([]);
+    expect(stored.paymentStatus).toBe("Pagado");
+    expect(stored.paymentMethod).toBe("cash");
+    expect(stored.paymentSplits).toHaveLength(1);
+    expect(stored.paymentSplits[0].amount).toBe(100);
+  });
+
+  it("sucursal sale paid in full can be delivered at once", async () => {
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", nextIp())
+      .send(sellBody({ deliveryStatus: "Entregada" }));
+
+    expect([200, 201]).toContain(res.status);
+    const stored = await Order.findById(res.body._id).lean();
+    expect(stored.deliveryStatus).toBe("Entregada");
+    expect(stored.paymentStatus).toBe("Pagado");
+  });
+
+  it("rejects a partial sucursal payment", async () => {
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", nextIp())
+      .send(sellBody({ paymentSplits: [{ method: "cash", amount: 40 }] }));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("PAYMENT_INCOMPLETE");
+  });
+
+  it("rejects a sucursal payment above the server total", async () => {
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${sucursalToken}`)
+      .set("X-Forwarded-For", nextIp())
+      .send(sellBody({ paymentSplits: [{ method: "cash", amount: 500 }] }));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("PAYMENT_EXCEEDS_TOTAL");
   });
 
   it("sucursal sale creates no vouchers, even if vouchersToGenerate is sent", async () => {
@@ -191,7 +242,7 @@ describe("sucursal only sells: no payment method, no comprobantes", () => {
       .post("/api/orders")
       .set("Authorization", `Bearer ${sucursalToken}`)
       .set("X-Forwarded-For", nextIp())
-      .send(sellBody({ items: [{ product: "Agua", productId, quantity: 2, price: 1 }], totalAmount: 2 }));
+      .send(sellBody({ items: [{ product: "Agua", productId, quantity: 2, price: 1 }], totalAmount: 2, paymentSplits: [] }));
     expect([200, 201]).toContain(res.status);
 
     const stored = await Order.findById(res.body._id).lean();

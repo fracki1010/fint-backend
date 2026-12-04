@@ -95,7 +95,8 @@ describe("sucursal never sees order amounts", () => {
         totalAmount: 160,
         notes: "Pago rápido - Efectivo recibido: $200",
         paymentMethod: "cash",
-        paymentSplits: [{ method: "cash", amount: 160 }],
+        // Catalog total is 100 x 2 = 200; a sucursal payment must cover it.
+        paymentSplits: [{ method: "cash", amount: 200 }],
       });
 
     expect([200, 201]).toContain(res.status);

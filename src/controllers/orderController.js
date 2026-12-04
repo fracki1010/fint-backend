@@ -16,6 +16,7 @@ const { HttpError, sendError, handleServerError } = require("../utils/http");
 const { findUncoveredItem } = require("../utils/stockDemand");
 const { findCentralDepositId, adjustLocationStock } = require("../services/stockLocationService");
 const { sellerCommission } = require("../services/commissionService");
+const { resolveSucursalPayment } = require("../services/sucursalPaymentService");
 const User = require("../models/user.model");
 
 // Valid price tier values
@@ -668,8 +669,8 @@ exports.createOrder = async (req, res) => {
     const nextSalesStatus = isSucursalSale
       ? "Confirmada"
       : salesStatus || (status === "Cancelada" ? "Cancelada" : "Pendiente");
-    // Sucursal only sells: the payment is recorded later by the owner, never by the seller.
-    const nextPaymentStatus = isSucursalSale
+    // Sucursal payment is resolved below, once the server has the total. Admin keeps its own status.
+    let nextPaymentStatus = isSucursalSale
       ? "Pendiente"
       : paymentStatus || (status === "Pagado" ? "Pagado" : "Pendiente");
     const nextDeliveryStatus =
@@ -708,6 +709,12 @@ exports.createOrder = async (req, res) => {
       ? normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
       : requestedTotal;
 
+    // Sucursal may record its payment now, as long as it covers the whole server-computed total.
+    const sucursalPayment = isSucursalSale
+      ? resolveSucursalPayment({ totalAmount, paymentMethod, paymentSplits })
+      : null;
+    if (sucursalPayment) nextPaymentStatus = sucursalPayment.paymentStatus;
+
     // Sucursal sellers earn a commission on the margin; the percent is snapshotted on the order.
     let commissionPercent = 0;
     if (isSucursalSale && actorUserId) {
@@ -726,8 +733,9 @@ exports.createOrder = async (req, res) => {
       imageUrl,
       source: source || "Dashboard",
       notes,
-      paymentMethod: isSucursalSale ? "" : paymentMethod || "",
-      paymentSplits: isSucursalSale ? [] : paymentSplits || [],
+      paymentMethod: sucursalPayment ? sucursalPayment.paymentMethod : paymentMethod || "",
+      // Admin splits are still not stored (the body was stripped before this change); only sucursal records them here.
+      paymentSplits: sucursalPayment ? sucursalPayment.paymentSplits : [],
       costCenter: costCenter || null,
       location: req.user?.location || null,
       seller: actorUserId || null,
