@@ -5,6 +5,7 @@ const IdempotencyKey = require("../models/idempotencyKey.model");
 const {
   createAndDispatchNotification,
 } = require("../services/notificationService");
+const { ensureCentralDeposit, adjustLocationStock } = require("../services/stockLocationService");
 const { sendError, handleServerError } = require("../utils/http");
 
 function parseDateValue(raw) {
@@ -239,6 +240,19 @@ exports.createStockMovement = async (req, res) => {
     });
 
     await newMovement.save({ session });
+
+    // Stock that enters the tenant lands in the central deposit, never floating outside a place.
+    if ((type === "ENTRADA" || type === "AJUSTE") && quantity > 0) {
+      const centralDepositId = await ensureCentralDeposit(tenantId);
+      await adjustLocationStock({
+        tenantId,
+        locationId: centralDepositId,
+        productId: product,
+        delta: quantity,
+        session,
+      });
+    }
+
     if (idempotencyKey) {
       await IdempotencyKey.create(
         [

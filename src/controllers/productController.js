@@ -833,11 +833,20 @@ exports.importProducts = async (req, res) => {
           }
 
           await Product.updateOne({ _id: existing._id }, { $set: updateFields });
+          const addedStock = (updateFields.stock ?? existing.stock) - existing.stock;
+          if (addedStock > 0) {
+            const centralDepositId = await ensureCentralDeposit(tenantId);
+            await adjustLocationStock({ tenantId, locationId: centralDepositId, productId: existing._id, delta: addedStock });
+          }
           results.updated++;
         } else {
           // Create new product
           const newProduct = new Product(payload);
           await newProduct.save();
+          if (newProduct.stock > 0) {
+            const centralDepositId = await ensureCentralDeposit(tenantId);
+            await adjustLocationStock({ tenantId, locationId: centralDepositId, productId: newProduct._id, delta: newProduct.stock });
+          }
           results.created++;
         }
       } catch (err) {
