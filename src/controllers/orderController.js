@@ -737,7 +737,6 @@ exports.createOrder = async (req, res) => {
       // Admin splits are still not stored (the body was stripped before this change); only sucursal records them here.
       paymentSplits: sucursalPayment ? sucursalPayment.paymentSplits : [],
       costCenter: costCenter || null,
-      location: req.user?.location || null,
       seller: actorUserId || null,
       commissionPercent,
       commission,
