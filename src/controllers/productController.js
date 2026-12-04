@@ -318,7 +318,9 @@ exports.lookupProductByCode = async (req, res) => {
       });
     }
 
-    res.json({ products });
+    // Same rules as the list: a sucursal sees its place stock and never the cost.
+    const placed = await withPlaceStock(req, products);
+    res.json({ products: hidesCost(req) ? placed.map(withoutCost) : placed });
   } catch (error) {
     return handleServerError(res, error, "Error al buscar producto");
   }
