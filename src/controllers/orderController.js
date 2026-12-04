@@ -734,8 +734,13 @@ exports.createOrder = async (req, res) => {
       source: source || "Dashboard",
       notes,
       paymentMethod: sucursalPayment ? sucursalPayment.paymentMethod : paymentMethod || "",
-      // Admin splits are still not stored (the body was stripped before this change); only sucursal records them here.
-      paymentSplits: sucursalPayment ? sucursalPayment.paymentSplits : [],
+      // Sucursal splits are validated above; admin splits are stored as sent. Reports still count the primary method.
+      paymentSplits: sucursalPayment
+        ? sucursalPayment.paymentSplits
+        : (Array.isArray(paymentSplits) ? paymentSplits : []).map((split) => ({
+            method: String(split.method || "").trim(),
+            amount: Number(split.amount) || 0,
+          })),
       costCenter: costCenter || null,
       seller: actorUserId || null,
       commissionPercent,
