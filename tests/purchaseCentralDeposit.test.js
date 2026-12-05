@@ -114,6 +114,16 @@ describe("purchases place stock in the central deposit", () => {
     expect(await centralStock(product._id)).toBe(0);
   });
 
+  it("the purchases dashboard values raw material products without touching the legacy supplies", async () => {
+    await Product.create({ tenant: tenantId, name: "Manteca test", type: "raw_material", price: 0, stock: 5, costPrice: 100, minStock: 10 });
+
+    const res = await request(app).get("/api/purchases/dashboard").set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.inventoryValue).toBeGreaterThanOrEqual(500);
+    expect(res.body.lowStockCount).toBeGreaterThanOrEqual(1);
+  });
+
   it("refuses to cancel when the stock already left the central deposit", async () => {
     const product = await Product.create({ tenant: tenantId, name: "Movido item", price: 10, stock: 0 });
     const purchaseId = await newConfirmedPurchase(product, 3);

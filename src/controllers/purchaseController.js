@@ -21,7 +21,6 @@ exports.getDashboard = async (req, res) => {
       thisMonthSpend,
       lastMonthSpend,
       pendingCount,
-      supplies,
       rawMaterialProducts,
       statusBreakdown,
       monthlySeries,
@@ -55,11 +54,7 @@ exports.getDashboard = async (req, res) => {
       // Pending to receive (CONFIRMED)
       Purchase.countDocuments({ tenant: tenantId, status: "CONFIRMED" }),
 
-      // All active supplies and raw_material products for inventory value + low stock
-      Supply.find(
-        { tenant: tenantId, isActive: { $ne: false } },
-        { currentStock: 1, referenceCost: 1, minStock: 1 },
-      ).lean(),
+      // Raw material products for inventory value + low stock (supplies were migrated to products)
       Product.find(
         { tenant: tenantId, type: "raw_material", isActive: { $ne: false } },
         { stock: 1, costPrice: 1, minStock: 1 },
@@ -123,16 +118,11 @@ exports.getDashboard = async (req, res) => {
       ]),
     ]);
 
-    const inventoryValue = supplies.reduce(
-      (sum, s) => sum + (s.currentStock || 0) * (s.referenceCost || 0),
-      0,
-    ) + rawMaterialProducts.reduce(
+    const inventoryValue = rawMaterialProducts.reduce(
       (sum, p) => sum + (p.stock || 0) * (p.costPrice || 0),
       0,
     );
-    const lowStockCount = supplies.filter(
-      (s) => s.minStock > 0 && s.currentStock <= s.minStock,
-    ).length + rawMaterialProducts.filter(
+    const lowStockCount = rawMaterialProducts.filter(
       (p) => p.minStock > 0 && p.stock <= p.minStock,
     ).length;
 
