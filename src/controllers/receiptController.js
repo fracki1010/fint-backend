@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Receipt = require("../models/receipt.model");
 const Purchase = require("../models/purchase.model");
 const { receiveStock } = require("../services/costingService");
+const { placeInCentralDeposit } = require("../services/stockLocationService");
 const { sendError, handleServerError } = require("../utils/http");
 
 // Crear un remito para una orden de compra
@@ -75,7 +76,7 @@ exports.createReceipt = async (req, res) => {
         const lineTotal = Math.round(realQty * Number(item.unitCost) * 100) / 100;
 
         // Process stock via AVCO with REAL quantity
-        await receiveStock({
+        const { stockQty } = await receiveStock({
           tenantId,
           productId: productKey,
           quantity: realQty,
@@ -85,6 +86,7 @@ exports.createReceipt = async (req, res) => {
           reason: `Remito de compra ${purchaseId}`,
           session,
         });
+        await placeInCentralDeposit({ tenantId, productId: productKey, delta: stockQty, session });
 
         receiptItems.push({
           product: productKey,

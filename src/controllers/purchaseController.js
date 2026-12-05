@@ -3,7 +3,10 @@ const mongoose = require("mongoose");
 const Purchase = require("../models/purchase.model");
 const SupplierAccountEntry = require("../models/supplierAccountEntry.model");
 const Receipt = require("../models/receipt.model");
+const { Product } = require("../models/product.model");
+const StockMovement = require("../models/stockMovement.model");
 const { receiveStock } = require("../services/costingService");
+const { placeInCentralDeposit } = require("../services/stockLocationService");
 const { sendError, handleServerError } = require("../utils/http");
 
 exports.getDashboard = async (req, res) => {
@@ -339,6 +342,7 @@ exports.receivePurchase = async (req, res) => {
           reason: `Recepción de compra ${purchase._id}`,
           session,
         });
+        await placeInCentralDeposit({ tenantId, productId, delta: result.stockQty, session });
 
         receiptItems.push({
           product: productId,
@@ -444,6 +448,7 @@ exports.cancelPurchase = async (req, res) => {
               const eqQty = qty * (product.purchaseEquivalentQty || 1);
               product.stock = (product.stock || 0) - eqQty;
               await product.save({ session });
+              await placeInCentralDeposit({ tenantId, productId: product._id, delta: -eqQty, session });
 
               await StockMovement.create([{
                 tenant: tenantId,
@@ -489,6 +494,13 @@ exports.cancelPurchase = async (req, res) => {
     }
     if (error.message === "ALREADY_CANCELLED") {
       return sendError(res, { status: 409, code: "ALREADY_CANCELLED", message: "La compra ya está cancelada" });
+    }
+    if (error.code === "INSUFFICIENT_LOCATION_STOCK") {
+      return sendError(res, {
+        status: 409,
+        code: "INSUFFICIENT_LOCATION_STOCK",
+        message: "El stock de esta compra ya salió del depósito central. Devolvelo al depósito antes de cancelar.",
+      });
     }
     if (error.message === "INVALID_STATUS_TRANSITION") {
       return sendError(res, { status: 409, code: "INVALID_STATUS_TRANSITION", message: "No se puede cancelar una compra pagada. Revierta el pago primero." });

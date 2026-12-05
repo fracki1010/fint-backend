@@ -194,4 +194,17 @@ const adjustLocationStock = async ({ tenantId, locationId, productId, delta, ses
   );
 };
 
-module.exports = { transferStock, loadDepositStock, findCentralDepositId, ensureCentralDeposit, adjustLocationStock };
+// Stock that enters or leaves the tenant through purchases lands in the central deposit.
+const placeInCentralDeposit = async ({ tenantId, productId, delta, session }) => {
+  const centralDepositId = await ensureCentralDeposit(tenantId);
+  return adjustLocationStock({ tenantId, locationId: centralDepositId, productId, delta, session });
+};
+
+module.exports = {
+  transferStock,
+  loadDepositStock,
+  findCentralDepositId,
+  ensureCentralDeposit,
+  adjustLocationStock,
+  placeInCentralDeposit,
+};
