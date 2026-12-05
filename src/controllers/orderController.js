@@ -646,6 +646,11 @@ exports.createOrder = async (req, res) => {
       }
     }
 
+    // A sale is only recorded while the cash register is open, so every sale lands in a closing.
+    if (req.body.status !== "Cancelada" && !(await cashClosingService.getOpenClosing(tenantId))) {
+      throw new HttpError(409, "CASH_CLOSED", "Abrí la caja antes de vender.");
+    }
+
     session.startTransaction();
 
     const {

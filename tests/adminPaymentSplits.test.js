@@ -1,3 +1,4 @@
+const { openCashClosing } = require("./helpers/openCashClosing");
 /**
  * @fileoverview An admin sale keeps every payment split it was sent. Reports still count the primary method.
  */
@@ -44,6 +45,7 @@ describe("admin sale payment splits", () => {
   beforeAll(async () => {
     const tenant = await Tenant.create({ name: "Splits Store", plan: "app_base", complements: [] });
     const tenantId = tenant._id;
+    await openCashClosing(tenantId);
     const deposit = await Location.create({ tenant: tenantId, name: "Deposito", kind: "deposito" });
     const admin = await User.create({
       tenant: tenantId,

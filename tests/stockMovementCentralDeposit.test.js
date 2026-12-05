@@ -1,3 +1,4 @@
+const { openCashClosing } = require("./helpers/openCashClosing");
 /**
  * @fileoverview Stock that enters through an admin movement lands in the central deposit.
  */
@@ -41,6 +42,7 @@ describe("stock movements land in the central deposit", () => {
   beforeAll(async () => {
     const tenant = await Tenant.create({ name: "Movement Store", plan: "app_base", complements: [] });
     tenantId = tenant._id;
+    await openCashClosing(tenantId);
     const admin = await User.create({
       tenant: tenantId,
       fullName: "Dueño Movimientos",

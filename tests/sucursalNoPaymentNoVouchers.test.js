@@ -1,3 +1,4 @@
+const { openCashClosing } = require("./helpers/openCashClosing");
 /**
  * @fileoverview A sucursal user sells at catalog prices. It may record a complete payment and deliver at once,
  * but cannot generate comprobantes, and cannot read or create vouchers. Admin keeps both abilities.
@@ -66,6 +67,7 @@ describe("sucursal sells with payment, no comprobantes", () => {
 
     const tenant = await Tenant.create({ name: "Only Sell Store", plan: "app_base", complements: [] });
     const tenantId = tenant._id;
+    await openCashClosing(tenantId);
 
     const place = await Location.create({ tenant: tenantId, name: "Sucursal Norte", kind: "sucursal" });
     const seller = await User.create({

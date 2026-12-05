@@ -1,3 +1,4 @@
+const { openCashClosing } = require("./helpers/openCashClosing");
 /**
  * @fileoverview Sucursal sales earn a commission on the margin (catalog price minus unit cost).
  * The percent and amount are snapshotted on the order. The seller never sees them; the admin does.
@@ -47,6 +48,7 @@ describe("sucursal sale commission", () => {
   beforeAll(async () => {
     const tenant = await Tenant.create({ name: "Commission Store", plan: "app_base", complements: [] });
     const tenantId = tenant._id;
+    await openCashClosing(tenantId);
 
     const place = await Location.create({ tenant: tenantId, name: "Sucursal Norte", kind: "sucursal" });
     const seller = await User.create({

@@ -1,3 +1,4 @@
+const { openCashClosing } = require("./helpers/openCashClosing");
 /**
  * @fileoverview A sucursal user can only sell to the generic "Consumidor Final" client.
  */
@@ -46,6 +47,7 @@ describe("sucursal sales go to Consumidor Final only", () => {
   beforeAll(async () => {
     const tenant = await Tenant.create({ name: "Test Store", plan: "app_base", complements: [] });
     tenantId = tenant._id;
+    await openCashClosing(tenantId);
 
     const place = await Location.create({ tenant: tenantId, name: "Sucursal Norte", kind: "sucursal" });
     const seller = await User.create({

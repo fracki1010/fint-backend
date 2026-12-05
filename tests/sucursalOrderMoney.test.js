@@ -1,3 +1,4 @@
+const { openCashClosing } = require("./helpers/openCashClosing");
 /**
  * @fileoverview A sucursal user sees its sales without any amount, cost or client balance.
  * Admin responses keep the full order.
@@ -47,6 +48,7 @@ describe("sucursal never sees order amounts", () => {
   beforeAll(async () => {
     const tenant = await Tenant.create({ name: "Money Store", plan: "app_base", complements: [] });
     const tenantId = tenant._id;
+    await openCashClosing(tenantId);
 
     const place = await Location.create({ tenant: tenantId, name: "Sucursal Sur", kind: "sucursal" });
     const seller = await User.create({

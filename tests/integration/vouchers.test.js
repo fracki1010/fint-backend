@@ -1,3 +1,4 @@
+const { openCashClosing } = require("../helpers/openCashClosing");
 /**
  * @fileoverview Integration tests for Voucher API endpoints
  * Tests POST /orders/:id/vouchers, GET /vouchers, download, and void operations.
@@ -49,6 +50,7 @@ async function bootstrapAndGetToken() {
 
   // Enable features for testing
   const settings = await Setting.findOne({});
+  await openCashClosing(settings.tenant);
   await Tenant.findByIdAndUpdate(settings.tenant, {
     plan: "business",
     enabledFeatures: [
