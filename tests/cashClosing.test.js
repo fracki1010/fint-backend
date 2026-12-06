@@ -4,6 +4,7 @@
  */
 
 const mongoose = require("mongoose");
+const { seedStock } = require("./helpers/seedStock");
 const request = require("supertest");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
 
@@ -189,8 +190,8 @@ describe("Cash Closing API", () => {
         .send({
           name: "Test Product",
           price: 100,
-          stock: 10,
         });
+      await seedStock(productRes.body._id, 10);
       expect(productRes.status).toBe(201);
 
       // Create a client
@@ -285,8 +286,8 @@ describe("Cash Closing API", () => {
         .send({
           name: "Product With Cost",
           price: 200,
-          stock: 10,
         });
+      await seedStock(productRes.body._id, 10);
       expect(productRes.status).toBe(201);
 
       const clientRes = await request(app)
@@ -562,8 +563,8 @@ describe("Cash Closing API", () => {
         .send({
           name: "Report Product",
           price: 150,
-          stock: 20,
         });
+      await seedStock(productRes.body._id, 20);
       expect(productRes.status).toBe(201);
 
       const clientRes = await request(app)

@@ -4,6 +4,7 @@
  */
 
 const mongoose = require("mongoose");
+const { seedStock } = require("./helpers/seedStock");
 const request = require("supertest");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
 
@@ -142,8 +143,8 @@ describe("Treasury API", () => {
         .send({
           name: "Producto Tesorería",
           price: 1000,
-          stock: 10,
         });
+      await seedStock(productRes.body._id, 10);
       expect(productRes.status).toBe(201);
 
       // Create a paid order (this creates a ClientAccountEntry PAYMENT)
@@ -202,8 +203,8 @@ describe("Treasury API", () => {
         .send({
           name: "Insumo Compra Tesorería",
           price: 2000,
-          stock: 50,
         });
+      await seedStock(productRes.body._id, 50);
       expect(productRes.status).toBe(201);
       const productId = productRes.body._id;
 

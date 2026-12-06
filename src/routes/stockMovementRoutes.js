@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const stockMovementController = require("../controllers/stockMovementController");
 const validateRequest = require("../middlewares/validateRequest");
+const { refuseStockEntryMovement } = require("../services/stockEntryPolicy");
 const {
   idParam,
   stockMovementBody,
@@ -20,6 +21,7 @@ router.get(
 );
 router.post(
   "/",
+  refuseStockEntryMovement,
   validateRequest({ body: stockMovementBody }),
   stockMovementController.createStockMovement,
 );

@@ -1,4 +1,5 @@
 const { openCashClosing } = require("./helpers/openCashClosing");
+const { seedStock } = require("./helpers/seedStock");
 /**
  * @fileoverview Integration tests for Cost Center API endpoints
  * Tests CRUD, report generation, and order tagging.
@@ -214,7 +215,8 @@ describe("Cost Center API", () => {
       const productRes = await request(app)
         .post("/api/products")
         .set("Authorization", `Bearer ${token}`)
-        .send({ name: "Producto Test", price: 500, stock: 10 });
+        .send({ name: "Producto Test", price: 500 });
+      await seedStock(productRes.body._id, 10);
       expect(productRes.status).toBe(201);
 
       const clientRes = await request(app)

@@ -4,6 +4,7 @@
  */
 
 const mongoose = require("mongoose");
+const { seedStock } = require("./helpers/seedStock");
 const request = require("supertest");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
 
@@ -82,9 +83,9 @@ describe("Inventory Snapshots API", () => {
         .send({
           name: "Producto Test",
           price: 100,
-          stock: 10,
           costPrice: 50,
         });
+      await seedStock(productRes.body._id, 10);
       expect(productRes.status).toBe(201);
 
       const response = await request(app)

@@ -1,4 +1,5 @@
 const { openCashClosing } = require("./helpers/openCashClosing");
+const { seedStock } = require("./helpers/seedStock");
 /**
  * @fileoverview Integration tests for IVA Report API endpoints
  * Tests purchase and sales IVA reports with data, filtering, and empty states.
@@ -113,7 +114,8 @@ describe("IVA Reports API", () => {
       const productRes = await request(app)
         .post("/api/products")
         .set("Authorization", `Bearer ${token}`)
-        .send({ name: "Insumo Test", price: 0, stock: 100 });
+        .send({ name: "Insumo Test", price: 0 });
+      await seedStock(productRes.body._id, 100);
       expect(productRes.status).toBe(201);
 
       // Crear proveedor
@@ -185,7 +187,8 @@ describe("IVA Reports API", () => {
       const productRes = await request(app)
         .post("/api/products")
         .set("Authorization", `Bearer ${token}`)
-        .send({ name: "Producto Venta", price: 1210, stock: 10 });
+        .send({ name: "Producto Venta", price: 1210 });
+      await seedStock(productRes.body._id, 10);
       expect(productRes.status).toBe(201);
 
       // Crear cliente

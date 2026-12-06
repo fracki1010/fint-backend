@@ -1,4 +1,5 @@
 const { openCashClosing } = require("../helpers/openCashClosing");
+const { seedStock } = require("../helpers/seedStock");
 /**
  * @fileoverview Integration tests for Voucher API endpoints
  * Tests POST /orders/:id/vouchers, GET /vouchers, download, and void operations.
@@ -132,8 +133,8 @@ describe("Voucher API Integration", () => {
       .send({
         name: "Test Product",
         price: 100,
-        stock: 10,
       });
+    await seedStock(productResponse.body._id, 10);
     expect(productResponse.status).toBe(201);
 
     const orderResponse = await request(app)
@@ -422,8 +423,8 @@ describe("Voucher API Integration", () => {
         .send({
           name: "Another Product",
           price: 50,
-          stock: 20,
         });
+      await seedStock(productResponse.body._id, 20);
 
       const order2Response = await request(app)
         .post("/api/orders")

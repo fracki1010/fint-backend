@@ -6,6 +6,7 @@ const {
   createAndDispatchNotification,
 } = require("../services/notificationService");
 const { sendError, handleServerError } = require("../utils/http");
+const { purchasesOwnStock, STOCK_ENTRY_CODE, STOCK_ENTRY_MESSAGE } = require("../services/stockEntryPolicy");
 
 const normalizeText = (value = "") =>
   value
@@ -542,6 +543,10 @@ exports.createProduct = async (req, res) => {
       payload.price = 0;
     }
 
+    if (payload.stock > 0 && (await purchasesOwnStock(tenantId))) {
+      return sendError(res, { status: 403, code: STOCK_ENTRY_CODE, message: STOCK_ENTRY_MESSAGE });
+    }
+
     const collision = await validatePresentationCollisions(tenantId, payload.presentations);
     if (collision) {
       return sendError(res, {
@@ -604,6 +609,15 @@ exports.updateProduct = async (req, res) => {
         message:
           "No se puede modificar el costo de un producto que ya tiene compras registradas.",
       });
+    }
+
+    // Lowering stock (a count correction) stays allowed; raising it is a purchase-only entry.
+    if (
+      req.body.stock !== undefined &&
+      Number(req.body.stock) > existingProduct.stock &&
+      (await purchasesOwnStock(tenantId))
+    ) {
+      return sendError(res, { status: 403, code: STOCK_ENTRY_CODE, message: STOCK_ENTRY_MESSAGE });
     }
 
     const nextName = req.body.name?.toString().trim() || existingProduct.name;
@@ -734,6 +748,7 @@ exports.importProducts = async (req, res) => {
     }
 
     const results = { created: 0, updated: 0, skipped: 0, errors: [] };
+    const blockStockEntry = await purchasesOwnStock(tenantId);
 
     for (let i = 0; i < rawProducts.length; i++) {
       try {
@@ -795,6 +810,11 @@ exports.importProducts = async (req, res) => {
             ...(!normalizedSku ? [{ name: normalizedName }] : []),
           ],
         });
+
+        if (blockStockEntry && payload.stock > (existing?.stock ?? 0)) {
+          results.errors.push({ row: i + 1, message: STOCK_ENTRY_MESSAGE });
+          continue;
+        }
 
         if (existing) {
           // Update existing product (merge fields)
