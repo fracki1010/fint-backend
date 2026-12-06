@@ -15,7 +15,7 @@ const cashClosingService = require("../services/cashClosingService");
 const { HttpError, sendError, handleServerError } = require("../utils/http");
 const { findUncoveredItem } = require("../utils/stockDemand");
 const { findCentralDepositId, adjustLocationStock } = require("../services/stockLocationService");
-const { sellerCommission } = require("../services/commissionService");
+const { sellerCommission, toProductRates } = require("../services/commissionService");
 const { resolveSucursalPayment } = require("../services/sucursalPaymentService");
 const User = require("../models/user.model");
 
@@ -722,11 +722,18 @@ exports.createOrder = async (req, res) => {
 
     // Sucursal sellers earn a commission on the margin; the percent is snapshotted on the order.
     let commissionPercent = 0;
+    let productRates = new Map();
     if (isSucursalSale && actorUserId) {
-      const seller = await User.findById(actorUserId).select("commissionPercent").session(session).lean();
+      const seller = await User.findById(actorUserId)
+        .select("commissionPercent productCommissions")
+        .session(session)
+        .lean();
       commissionPercent = seller?.commissionPercent || 0;
+      productRates = toProductRates(seller?.productCommissions);
     }
-    const commission = isSucursalSale ? sellerCommission(normalizedItems, commissionPercent) : 0;
+    const commission = isSucursalSale
+      ? sellerCommission(normalizedItems, commissionPercent, productRates)
+      : 0;
 
     const newOrder = new Order({
       tenant: tenantId,

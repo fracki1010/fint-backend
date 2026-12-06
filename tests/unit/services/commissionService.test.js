@@ -1,4 +1,4 @@
-const { sellerCommission } = require("../../../src/services/commissionService");
+const { sellerCommission, toProductRates } = require("../../../src/services/commissionService");
 
 describe("sellerCommission (margin based)", () => {
   it("is zero when the percent is zero or missing", () => {
@@ -31,5 +31,20 @@ describe("sellerCommission (margin based)", () => {
 
   it("treats a missing cost as zero", () => {
     expect(sellerCommission([{ price: 100, quantity: 1 }], 10)).toBe(10);
+  });
+
+  it("uses the product's own percent for its lines and the general percent for the rest", () => {
+    const items = [
+      { productId: "p1", price: 100, unitCostAtSale: 50, quantity: 2 }, // margin 100 at 20% = 20
+      { productId: "p2", price: 100, unitCostAtSale: 50, quantity: 2 }, // margin 100 at general 10% = 10
+    ];
+    const rates = toProductRates([{ product: "p1", percent: 20 }]);
+    expect(sellerCommission(items, 10, rates)).toBe(30);
+  });
+
+  it("honours an explicit zero override even when the general percent is set", () => {
+    const items = [{ productId: "p1", price: 100, unitCostAtSale: 50, quantity: 2 }];
+    const rates = toProductRates([{ product: "p1", percent: 0 }]);
+    expect(sellerCommission(items, 10, rates)).toBe(0);
   });
 });

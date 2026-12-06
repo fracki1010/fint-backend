@@ -20,6 +20,7 @@ const User = require("../src/models/user.model");
 const Location = require("../src/models/location.model");
 const Order = require("../src/models/order.model");
 const CommissionPayment = require("../src/models/commissionPayment.model");
+const { Product } = require("../src/models/product.model");
 
 let mongoServer;
 let app;
@@ -120,7 +121,73 @@ describe("member commission profile", () => {
       .set("X-Forwarded-For", "10.3.0.3");
     expect(after.body.summary.totalPaid).toBe(5);
     expect(after.body.summary.balance).toBe(7.5);
-    expect(after.body.payments).toHaveLength(1);
+    expect(after.body.payments).toBeUndefined();
+
+    const history = await request(app)
+      .get(`/api/team/${seller._id}/commission-payments`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", "10.3.0.3");
+    expect(history.status).toBe(200);
+    expect(history.body.payments).toHaveLength(1);
+    expect(history.body.total).toBe(5);
+  });
+
+  it("saves per-product commissions and rejects products from another tenant or duplicates", async () => {
+    const product = await Product.create({ tenant: tenantId, name: "Creatina", price: 10, stock: 0 });
+    const foreign = await Product.create({
+      tenant: new mongoose.Types.ObjectId(),
+      name: "Ajeno",
+      price: 10,
+      stock: 0,
+    });
+    const patch = (body, ip) =>
+      request(app)
+        .patch(`/api/team/${seller._id}`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .set("X-Forwarded-For", ip)
+        .send(body);
+
+    const saved = await patch({ productCommissions: [{ productId: String(product._id), percent: 15 }] }, "10.3.0.7");
+    expect(saved.status).toBe(200);
+    expect(saved.body.productCommissions).toEqual([{ productId: String(product._id), percent: 15 }]);
+
+    const foreignRes = await patch({ productCommissions: [{ productId: String(foreign._id), percent: 5 }] }, "10.3.0.8");
+    expect(foreignRes.status).toBe(400);
+
+    const dup = await patch(
+      {
+        productCommissions: [
+          { productId: String(product._id), percent: 5 },
+          { productId: String(product._id), percent: 7 },
+        ],
+      },
+      "10.3.0.9",
+    );
+    expect(dup.status).toBe(400);
+  });
+
+  it("filters the payment history by day and rejects malformed dates", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const future = "2999-01-01";
+
+    const none = await request(app)
+      .get(`/api/team/${seller._id}/commission-payments?from=${future}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", "10.3.0.4");
+    expect(none.body.payments).toHaveLength(0);
+    expect(none.body.total).toBe(0);
+
+    const inRange = await request(app)
+      .get(`/api/team/${seller._id}/commission-payments?from=${today}&to=${today}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", "10.3.0.5");
+    expect(inRange.body.payments.length).toBeGreaterThanOrEqual(1);
+
+    const bad = await request(app)
+      .get(`/api/team/${seller._id}/commission-payments?from=01-12-2026`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", "10.3.0.6");
+    expect(bad.status).toBe(400);
   });
 
   it("rejects a payment above the balance", async () => {

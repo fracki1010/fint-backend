@@ -19,6 +19,7 @@ router.post("/:id/invitation", validateRequest({ params: idParam }), requireRole
 // Commissions need both the team and the locations complements.
 const commissionGate = [requireRole("admin"), planMiddleware.requireFeature("multi_location")];
 router.get("/:id/commissions", validateRequest({ params: idParam }), ...commissionGate, memberCommissionController.getMemberCommissions);
+router.get("/:id/commission-payments", validateRequest({ params: idParam }), ...commissionGate, memberCommissionController.listMemberCommissionPayments);
 router.post("/:id/commission-payments", validateRequest({ params: idParam }), ...commissionGate, memberCommissionController.createMemberCommissionPayment);
 
 module.exports = router;

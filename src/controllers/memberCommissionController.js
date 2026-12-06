@@ -1,3 +1,5 @@
+const mongoose = require("mongoose");
+
 const User = require("../models/user.model");
 const Location = require("../models/location.model");
 const CommissionPayment = require("../models/commissionPayment.model");
@@ -5,7 +7,10 @@ const { summarizeSellerCommission, toCents } = require("../services/memberCommis
 const { sendError, handleServerError } = require("../utils/http");
 
 const MAX_NOTE_LENGTH = 200;
-const PAYMENTS_LIMIT = 50;
+const HISTORY_LIMIT = 200;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+// Payments are filtered by the calendar day they were made in the business's time zone.
+const BUSINESS_TIMEZONE = "America/Argentina/Buenos_Aires";
 
 const findSeller = (tenantId, id) => User.findOne({ _id: id, tenant: tenantId }).lean();
 
@@ -19,16 +24,11 @@ exports.getMemberCommissions = async (req, res) => {
       return sendError(res, { status: 404, code: "USER_NOT_FOUND", message: "Usuario no encontrado" });
     }
 
-    const [location, summary, payments] = await Promise.all([
+    const [location, summary] = await Promise.all([
       member.location
         ? Location.findOne({ _id: member.location, tenant: tenantId }).select("name").lean()
         : null,
       summarizeSellerCommission({ tenantId, sellerId: member._id }),
-      CommissionPayment.find({ tenant: tenantId, seller: member._id })
-        .sort({ paidAt: -1 })
-        .limit(PAYMENTS_LIMIT)
-        .select("amount note paidAt createdAt")
-        .lean(),
     ]);
 
     return res.json({
@@ -42,10 +42,48 @@ exports.getMemberCommissions = async (req, res) => {
         location: location ? { _id: location._id, name: location.name } : null,
       },
       summary,
-      payments,
     });
   } catch (error) {
     return handleServerError(res, error, "Error al obtener comisiones del miembro");
+  }
+};
+
+// GET /api/team/:id/commission-payments?from=YYYY-MM-DD&to=YYYY-MM-DD
+exports.listMemberCommissionPayments = async (req, res) => {
+  try {
+    const tenantId = req.user?.tenant;
+    const { from, to } = req.query;
+
+    if ((from && !DAY.test(from)) || (to && !DAY.test(to))) {
+      return sendError(res, { status: 400, code: "INVALID_DATE", message: "Las fechas deben tener formato AAAA-MM-DD." });
+    }
+
+    const member = await findSeller(tenantId, req.params.id);
+    if (!member) {
+      return sendError(res, { status: 404, code: "USER_NOT_FOUND", message: "Usuario no encontrado" });
+    }
+
+    const dayRange = {};
+    if (from) dayRange.$gte = from;
+    if (to) dayRange.$lte = to;
+
+    const payments = await CommissionPayment.aggregate([
+      { $match: { tenant: new mongoose.Types.ObjectId(tenantId), seller: member._id } },
+      {
+        $addFields: {
+          day: { $dateToString: { format: "%Y-%m-%d", date: "$paidAt", timezone: BUSINESS_TIMEZONE } },
+        },
+      },
+      ...(Object.keys(dayRange).length ? [{ $match: { day: dayRange } }] : []),
+      { $sort: { paidAt: -1 } },
+      { $limit: HISTORY_LIMIT },
+      { $project: { _id: 1, amount: 1, note: 1, paidAt: 1, day: 1 } },
+    ]);
+
+    const total = toCents(payments.reduce((sum, p) => sum + p.amount, 0));
+    return res.json({ payments, total });
+  } catch (error) {
+    return handleServerError(res, error, "Error al obtener los pagos de comisión");
   }
 };
 

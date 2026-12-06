@@ -46,6 +46,17 @@ const userSchema = new mongoose.Schema(
       min: 0,
       max: 100,
     },
+    // Per-product commission. Products not listed here use commissionPercent.
+    productCommissions: {
+      type: [
+        {
+          _id: false,
+          product: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
+          percent: { type: Number, required: true, min: 0, max: 100 },
+        },
+      ],
+      default: [],
+    },
     isSuperAdmin: {
       type: Boolean,
       default: false,

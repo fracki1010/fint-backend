@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const User = require("../models/user.model");
 const Location = require("../models/location.model");
 const Setting = require("../models/setting.model");
+const { Product } = require("../models/product.model");
 const { unusablePasswordHash } = require("../services/invitationService");
 const { sendEmail, buildMemberWelcomeEmail } = require("../services/emailService");
 const { logError } = require("../utils/logger");
@@ -35,6 +36,32 @@ const ROLE_LABELS = {
   lectura: "Solo lectura",
 };
 
+const OBJECT_ID = /^[a-f\d]{24}$/i;
+
+// Replaces the whole per-product list. Each product must belong to the tenant and appear once.
+const resolveProductCommissions = async (tenantId, raw) => {
+  if (!Array.isArray(raw)) return { error: "Las comisiones por producto deben ser una lista." };
+
+  const entries = [];
+  for (const item of raw) {
+    const percent = Number(item?.percent);
+    if (!OBJECT_ID.test(String(item?.productId ?? "")) || !Number.isFinite(percent) || percent < 0 || percent > 100) {
+      return { error: "Cada comisión por producto necesita un producto válido y un porcentaje entre 0 y 100." };
+    }
+    entries.push({ product: item.productId, percent });
+  }
+
+  const ids = new Set(entries.map((entry) => String(entry.product)));
+  if (ids.size !== entries.length) return { error: "Un producto no puede tener dos comisiones." };
+
+  if (entries.length > 0) {
+    const found = await Product.countDocuments({ _id: { $in: [...ids] }, tenant: tenantId });
+    if (found !== ids.size) return { error: "Hay productos que no pertenecen a tu empresa." };
+  }
+
+  return { entries };
+};
+
 const toPublicUser = (u) => ({
   _id: u._id,
   fullName: u.fullName,
@@ -42,6 +69,10 @@ const toPublicUser = (u) => ({
   role: u.role,
   roleLabel: ROLE_LABELS[u.role] || u.role,
   commissionPercent: u.commissionPercent ?? 0,
+  productCommissions: (u.productCommissions ?? []).map((entry) => ({
+    productId: String(entry.product),
+    percent: entry.percent,
+  })),
   isActive: u.isActive,
   lastLoginAt: u.lastLoginAt,
   createdAt: u.createdAt,
@@ -176,6 +207,13 @@ exports.updateTeamMember = async (req, res) => {
         return sendError(res, { status: 400, code: "INVALID_COMMISSION", message: "El porcentaje debe estar entre 0 y 100." });
       }
       member.commissionPercent = percent;
+    }
+    if (req.body.productCommissions !== undefined) {
+      const result = await resolveProductCommissions(tenantId, req.body.productCommissions);
+      if (result.error) {
+        return sendError(res, { status: 400, code: "INVALID_PRODUCT_COMMISSION", message: result.error });
+      }
+      member.productCommissions = result.entries;
     }
     if (typeof req.body.isActive === "boolean") member.isActive = req.body.isActive;
     if (req.body.password && req.body.password.length >= 6) {
