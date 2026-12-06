@@ -344,6 +344,14 @@ exports.getProducts = async (req, res) => {
       filter.type = req.query.type;
     }
 
+    // Category and group filters match the product's family lists (?category=Suplementos, ?group=Creatina 300 g)
+    if (req.query.category) filter.categories = req.query.category;
+    if (req.query.group) filter.group = req.query.group;
+    // Low stock: a minimum is set and the stock is at or below it
+    if (req.query.lowStock === "true") {
+      filter.$expr = { $and: [{ $gt: ["$minStock", 0] }, { $lte: ["$stock", "$minStock"] }] };
+    }
+
     // Server-side text search: ?search=termino
     if (req.query.search && req.query.search.trim()) {
       const term = req.query.search.trim();
@@ -365,9 +373,11 @@ exports.getProducts = async (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 100);
     const skip = (page - 1) * limit;
 
-    const [found, total] = await Promise.all([
+    // Categories of the whole catalog (not only this page) so the filter chips are complete
+    const [found, total, categories] = await Promise.all([
       Product.find(filter).sort({ name: 1 }).skip(skip).limit(limit),
       Product.countDocuments(filter),
+      Product.distinct("categories", { tenant: tenantId, isActive: { $ne: false } }),
     ]);
     const products = await withPlaceStock(req, found);
 
@@ -379,6 +389,7 @@ exports.getProducts = async (req, res) => {
       currentPage: page,
       total,
       hasNextPage: page < totalPages,
+      categories: categories.filter(Boolean).sort(),
     });
   } catch (error) {
     return handleServerError(res, error, "Error al obtener productos");

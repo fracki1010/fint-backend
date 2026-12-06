@@ -7,10 +7,11 @@ const {
   idParam,
   createProductBody,
   updateProductBody,
+  productListQuery,
   includeInactiveQuery,
 } = require("../validators/schemas");
 
-router.get("/", validateRequest({ query: includeInactiveQuery }), productController.getProducts);
+router.get("/", validateRequest({ query: productListQuery }), productController.getProducts);
 router.get("/groups", productController.getProductGroups);
 router.get(
   "/lookup/:code",

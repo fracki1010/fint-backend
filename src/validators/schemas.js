@@ -378,6 +378,15 @@ const includeInactiveQuery = z.object({
   limit: numericString,
 });
 
+// Product list filters. validateRequest replaces req.query with the parsed value, so every filter must be listed here.
+const productListQuery = includeInactiveQuery.extend({
+  search: z.string().trim().optional(),
+  type: z.string().trim().optional(),
+  category: z.string().trim().optional(),
+  group: z.string().trim().optional(),
+  lowStock: z.enum(["true", "false"]).optional(),
+});
+
 const priceTierConfigSchema = z.object({
   names: z.any().optional(),
   defaultDiscounts: z.any().optional(),
@@ -596,6 +605,7 @@ module.exports = {
   createClientBody,
   updateClientBody,
   includeInactiveQuery,
+  productListQuery,
   clientOrdersQuery,
   createProductBody,
   updateProductBody,
