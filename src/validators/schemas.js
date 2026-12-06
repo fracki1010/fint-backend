@@ -24,6 +24,10 @@ const loginBody = z.object({
   password: z.string().min(1, "Contraseña requerida"),
 });
 
+const forgotPasswordBody = z.object({
+  email: z.string().trim().email("Email inválido"),
+});
+
 const bootstrapBody = z.object({
   setupKey: z.string().min(1, "Clave requerida"),
   fullName: z.string().trim().min(2, "Nombre requerido"),
@@ -578,6 +582,7 @@ const ivaReportQuery = z.object({
 });
 
 module.exports = {
+  forgotPasswordBody,
   ivaReportQuery,
   createPaymentOrderBody,
   updatePaymentOrderBody,

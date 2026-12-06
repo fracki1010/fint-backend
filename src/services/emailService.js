@@ -210,8 +210,31 @@ function buildMemberWelcomeEmail({ businessName, memberName, email, roleLabel, t
   return { subject, html, text };
 }
 
+function buildPasswordResetEmail({ memberName, link }) {
+  const subject = "Cambiá tu contraseña de Fint Suite";
+  const html = `
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${subject}</title></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 0; padding: 24px;">
+  <h2 style="margin: 0 0 12px;">Hola ${memberName}</h2>
+  <p>Recibimos un pedido para cambiar tu contraseña de Fint Suite.</p>
+  <p><a href="${link}">Elegir una nueva contraseña</a></p>
+  <p>El link vence en 48 horas y sirve una sola vez. Si no lo pediste, ignorá este mail.</p>
+</body>
+</html>`;
+  const text = [
+    `Hola ${memberName}`,
+    "Recibimos un pedido para cambiar tu contraseña de Fint Suite.",
+    `Elegí una nueva contraseña acá: ${link}`,
+    "El link vence en 48 horas y sirve una sola vez. Si no lo pediste, ignorá este mail.",
+  ].join("\n");
+  return { subject, html, text };
+}
+
 module.exports = {
   sendEmail,
+  buildPasswordResetEmail,
   buildWelcomeEmail,
   buildMemberWelcomeEmail,
   verifyEmailConnection,

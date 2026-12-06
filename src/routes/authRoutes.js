@@ -8,6 +8,7 @@ const {
   loginBody,
   bootstrapBody,
   createUserBody,
+  forgotPasswordBody,
 } = require("../validators/schemas");
 
 const router = express.Router();
@@ -23,6 +24,12 @@ router.post(
   loginRateLimitMiddleware,
   validateRequest({ body: loginBody }),
   authController.login,
+);
+router.post(
+  "/forgot-password",
+  loginRateLimitMiddleware,
+  validateRequest({ body: forgotPasswordBody }),
+  authController.forgotPassword,
 );
 router.post("/activate", loginRateLimitMiddleware, require("../controllers/invitationController").activate);
 router.get("/me", authMiddleware, authController.me);

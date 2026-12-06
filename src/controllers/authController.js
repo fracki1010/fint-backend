@@ -10,6 +10,9 @@ const {
   isProduction,
 } = require("../config/runtime");
 const { sendError, handleServerError } = require("../utils/http");
+const { createInvitation } = require("../services/invitationService");
+const { sendEmail, buildPasswordResetEmail } = require("../services/emailService");
+const { logError } = require("../utils/logger");
 const { ensureCentralDeposit } = require("../services/stockLocationService");
 const {
   deriveEnabledFeatures,
@@ -281,5 +284,34 @@ exports.createUser = async (req, res) => {
       error,
       error.message || "Error al crear usuario",
     );
+  }
+};
+
+// Public: always answers the same, so the response does not reveal which emails exist.
+// The reset link reuses the one-time invitation flow (/activar), which voids older links.
+const RESET_REQUEST_ANSWER = {
+  success: true,
+  message: "Si el email está registrado, te enviamos un link para cambiar la contraseña.",
+};
+
+exports.forgotPassword = async (req, res) => {
+  try {
+    const base = (process.env.FRONTEND_URL || "").replace(/\/+$/, "");
+    const user = await User.findOne({ email: req.body.email.toLowerCase(), isActive: true });
+
+    if (user && base) {
+      const { token } = await createInvitation({ tenantId: user.tenant, userId: user._id });
+      const link = `${base}/activar?token=${token}&mode=reset`;
+      try {
+        await sendEmail({ to: user.email, ...buildPasswordResetEmail({ memberName: user.fullName, link }) });
+      } catch (mailError) {
+        // The answer stays generic either way; the failure is logged for the operator.
+        logError("password_reset_email_failed", { userId: String(user._id), error: mailError.message });
+      }
+    }
+
+    return res.json(RESET_REQUEST_ANSWER);
+  } catch (error) {
+    return handleServerError(res, error, "Error al pedir el cambio de contraseña");
   }
 };
