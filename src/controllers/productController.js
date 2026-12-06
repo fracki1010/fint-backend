@@ -205,6 +205,8 @@ const buildProductPayload = async (tenantId, payload, currentProductId = null) =
     minStock: payload.minStock || 0,
     category: categories[0] || undefined,
     categories,
+    // undefined leaves the group as it is; null (or empty) clears it on update.
+    group: payload.group === undefined ? undefined : payload.group?.trim() || null,
     unitOfMeasure: normalizedUnit,
     type: payload.type || undefined,
     purchaseUnit: payload.purchaseUnit || undefined,
@@ -857,5 +859,25 @@ exports.importProducts = async (req, res) => {
     return res.json(results);
   } catch (error) {
     return handleServerError(res, error, "Error al importar productos");
+  }
+};
+
+// Totals per product family (group). Sucursal users do not see tenant-wide stock totals.
+exports.getProductGroups = async (req, res) => {
+  try {
+    if (hidesCost(req)) {
+      return sendError(res, { status: 403, code: "FORBIDDEN", message: "Sin acceso a los totales de productos." });
+    }
+    const tenantId = req.user?.tenant;
+    const rows = await Product.aggregate([
+      { $match: { tenant: tenantId, isActive: { $ne: false }, group: { $nin: [null, ""] } } },
+      { $group: { _id: "$group", products: { $sum: 1 }, totalStock: { $sum: "$stock" } } },
+      { $sort: { _id: 1 } },
+    ]);
+    res.json({
+      groups: rows.map((row) => ({ group: row._id, products: row.products, totalStock: row.totalStock })),
+    });
+  } catch (error) {
+    return handleServerError(res, error, "Error al calcular los grupos de productos");
   }
 };

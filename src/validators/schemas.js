@@ -112,6 +112,7 @@ const productPayloadBase = {
   minStock: z.coerce.number().min(0, "Stock mínimo inválido").optional(),
   category: z.string().trim().optional(),
   categories: z.array(z.string().trim().min(1)).optional(),
+  group: z.string().trim().max(80, "Grupo demasiado largo").optional().nullable(),
   unitOfMeasure: UNIT_OPTIONS_ENUM.optional(),
   type: z
     .enum(["raw_material", "finished", "both"])

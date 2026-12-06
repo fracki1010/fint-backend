@@ -52,6 +52,8 @@ const productSchema = new mongoose.Schema(
     minStock: { type: Number, default: 0 }, // Para alertas de escasez
     category: { type: String },
     categories: [{ type: String }],
+    // Family of products that differ by flavor or variant (e.g. "Creatina 300 g"). Each flavor keeps its own stock.
+    group: { type: String, trim: true },
     unitOfMeasure: { type: String, enum: UNIT_OPTIONS, default: "unidad" },
     type: {
       type: String,

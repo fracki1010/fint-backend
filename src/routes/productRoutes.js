@@ -11,6 +11,7 @@ const {
 } = require("../validators/schemas");
 
 router.get("/", validateRequest({ query: includeInactiveQuery }), productController.getProducts);
+router.get("/groups", productController.getProductGroups);
 router.get(
   "/lookup/:code",
   productController.lookupProductByCode,
