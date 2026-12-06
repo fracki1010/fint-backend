@@ -111,7 +111,14 @@ exports.getLocationStock = async (req, res) => {
         { $match: base },
         { $lookup: { from: "products", localField: "product", foreignField: "_id", as: "product" } },
         { $unwind: "$product" },
-        { $project: { stock: 1, name: "$product.name", unitOfMeasure: "$product.unitOfMeasure" } },
+        {
+          $project: {
+            stock: 1,
+            productId: "$product._id",
+            name: "$product.name",
+            unitOfMeasure: "$product.unitOfMeasure",
+          },
+        },
         ...matchName,
         { $sort: { name: 1 } },
         {
@@ -130,7 +137,7 @@ exports.getLocationStock = async (req, res) => {
     const total = result.count?.[0]?.total ?? 0;
     return res.json({
       items: (result.items || []).map((row) => ({
-        productId: row._id,
+        productId: row.productId,
         name: row.name,
         unitOfMeasure: row.unitOfMeasure || "unidad",
         stock: row.stock,
