@@ -372,9 +372,13 @@ exports.getProducts = async (req, res) => {
   try {
     const tenantId = req.user?.tenant;
     const includeInactive = req.query.includeInactive === "true";
-    const filter = includeInactive
+    // ?status=inactive lists only the deactivated products (the "Desactivados" view)
+    let filter = includeInactive
       ? { tenant: tenantId }
       : { tenant: tenantId, isActive: { $ne: false } };
+    if (req.query.status === "inactive") {
+      filter = { tenant: tenantId, isActive: false };
+    }
 
     // Support filtering by type (e.g. ?type=raw_material)
     if (req.query.type) {

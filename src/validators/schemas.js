@@ -389,6 +389,7 @@ const productListQuery = includeInactiveQuery.extend({
   category: z.string().trim().optional(),
   group: z.string().trim().optional(),
   lowStock: z.enum(["true", "false"]).optional(),
+  status: z.enum(["inactive"]).optional(),
 });
 
 const priceTierConfigSchema = z.object({

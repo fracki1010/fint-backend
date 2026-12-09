@@ -80,6 +80,21 @@ describe("deactivating a product zeroes its stock", () => {
     expect(loss.stockAfter).toBe(0);
   });
 
+  it("lists only the deactivated products with ?status=inactive", async () => {
+    const gone = await Product.create({ tenant: tenantId, name: "Listado desactivado", price: 10, stock: 0 });
+    await Product.create({ tenant: tenantId, name: "Listado activo", price: 10, stock: 0 });
+    await remove(gone._id);
+
+    const res = await request(app)
+      .get("/api/products?status=inactive&page=1&limit=50")
+      .set("Authorization", `Bearer ${token}`)
+      .set("X-Forwarded-For", `10.10.0.${++ip}`);
+    expect(res.status).toBe(200);
+    const names = res.body.products.map((p) => p.name);
+    expect(names).toContain("Listado desactivado");
+    expect(names).not.toContain("Listado activo");
+  });
+
   it("deactivates a product with no stock without recording a movement", async () => {
     const product = await Product.create({ tenant: tenantId, name: "Baja sin stock", price: 10, stock: 0 });
 
