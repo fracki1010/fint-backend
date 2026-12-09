@@ -1,5 +1,7 @@
+const mongoose = require("mongoose");
 const { Product, UNIT_OPTIONS } = require("../models/product.model");
 const LocationStock = require("../models/locationStock.model");
+const StockMovement = require("../models/stockMovement.model");
 const { ensureCentralDeposit, adjustLocationStock } = require("../services/stockLocationService");
 const Location = require("../models/location.model");
 const {
@@ -739,30 +741,74 @@ exports.updateProduct = async (req, res) => {
   }
 };
 
-// Eliminar un producto
+// Eliminar un producto. A deactivated product holds no stock: its total and every place row go to zero,
+// and the units it had are recorded as a SALIDA so the loss stays traceable.
 exports.deleteProduct = async (req, res) => {
+  const tenantId = req.user?.tenant;
+  const session = await mongoose.startSession();
+  let sessionClosed = false;
   try {
-    const product = await Product.findOneAndUpdate(
-      { _id: req.params.id, tenant: req.user?.tenant, isActive: { $ne: false } },
-      { isActive: false, deletedAt: new Date() },
-      { returnDocument: "after" },
+    session.startTransaction();
+    const before = await Product.findOneAndUpdate(
+      { _id: req.params.id, tenant: tenantId, isActive: { $ne: false } },
+      { isActive: false, deletedAt: new Date(), stock: 0 },
+      { returnDocument: "before", session },
     );
-    if (!product) {
+    if (!before) {
+      await session.abortTransaction();
+      session.endSession();
+      sessionClosed = true;
       return sendError(res, {
         status: 404,
         code: "PRODUCT_NOT_FOUND",
         message: "Producto no encontrado",
       });
     }
+
+    await LocationStock.updateMany(
+      { tenant: tenantId, product: before._id, stock: { $ne: 0 } },
+      { $set: { stock: 0 } },
+      { session },
+    );
+    if (before.stock > 0) {
+      await StockMovement.create(
+        [
+          {
+            tenant: tenantId,
+            product: before._id,
+            type: "SALIDA",
+            quantity: before.stock,
+            stockBefore: before.stock,
+            stockAfter: 0,
+            reason: "Producto desactivado: stock dado de baja",
+            source: "Dashboard",
+          },
+        ],
+        { session },
+      );
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+    sessionClosed = true;
+
     await createAndDispatchNotification({
       userId: req.user?._id,
       type: "warning",
       title: "Producto desactivado",
-      message: `Se desactivó ${product.name}.`,
-      metadata: { productId: product._id },
+      message: `Se desactivó ${before.name}.`,
+      metadata: { productId: before._id },
     });
     res.json({ message: "Producto desactivado correctamente" });
   } catch (error) {
+    if (!sessionClosed) {
+      try {
+        await session.abortTransaction();
+      } catch {
+        // Nothing to undo: the transaction never started.
+      }
+      session.endSession();
+    }
     return handleServerError(res, error, "Error al desactivar el producto");
   }
 };
