@@ -79,16 +79,18 @@ const productSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Only active products hold a name, SKU or barcode: a deactivated product frees them for a new product.
+// The filter uses isActive: true because MongoDB partial indexes do not support $ne.
+// Indexes have new names: the old ones (tenant_1_name_1, tenant_1_sku_1, tenant_1_barcode_1) must be
+// dropped in each database, otherwise their unique constraint keeps blocking reuse.
 productSchema.index(
   { tenant: 1, name: 1 },
   {
+    name: "tenant_1_name_active_unique",
     unique: true,
-    partialFilterExpression: { isActive: { $ne: false } },
+    partialFilterExpression: { isActive: true },
   },
 );
-// Only active products hold a SKU or barcode: a deactivated product frees them for a new product.
-// New index names: the old ones (tenant_1_sku_1, tenant_1_barcode_1) must be dropped in each database
-// so the old unique constraint does not keep blocking reuse.
 productSchema.index(
   { tenant: 1, sku: 1 },
   {
@@ -96,7 +98,7 @@ productSchema.index(
     unique: true,
     partialFilterExpression: {
       sku: { $type: "string" },
-      isActive: { $ne: false },
+      isActive: true,
     },
   },
 );
@@ -107,7 +109,7 @@ productSchema.index(
     unique: true,
     partialFilterExpression: {
       barcode: { $type: "string" },
-      isActive: { $ne: false },
+      isActive: true,
     },
   },
 );
