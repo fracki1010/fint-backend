@@ -14,6 +14,7 @@ const voucherService = require("../services/voucherService");
 const cashClosingService = require("../services/cashClosingService");
 const { HttpError, sendError, handleServerError } = require("../utils/http");
 const { findUncoveredItem } = require("../utils/stockDemand");
+const Location = require("../models/location.model");
 const { findCentralDepositId, adjustLocationStock } = require("../services/stockLocationService");
 const { sellerCommission, toProductRates } = require("../services/commissionService");
 const { resolveSucursalPayment } = require("../services/sucursalPaymentService");
@@ -668,6 +669,7 @@ exports.createOrder = async (req, res) => {
       paymentMethod,
       paymentSplits,
       costCenter,
+      location: requestedLocation,
     } = req.body;
     const orderSettings = await getOrderSettings(tenantId);
 
@@ -736,9 +738,19 @@ exports.createOrder = async (req, res) => {
       ? sellerCommission(normalizedItems, commissionPercent, productRates)
       : 0;
 
+    // A user tied to a place sells from it. An admin may pick the place; empty means central deposit.
+    let saleLocationId = req.user?.location || null;
+    if (!req.user?.location && requestedLocation) {
+      const place = await Location.findOne({ _id: requestedLocation, tenant: tenantId, isActive: true })
+        .session(session)
+        .lean();
+      if (!place) throw new HttpError(400, "LOCATION_NOT_FOUND", "El lugar de venta no existe.");
+      saleLocationId = place._id;
+    }
+
     const newOrder = new Order({
       tenant: tenantId,
-      location: req.user?.location || null,
+      location: saleLocationId,
       client,
       items: normalizedItems,
       totalAmount,

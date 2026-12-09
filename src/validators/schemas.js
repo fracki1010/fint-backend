@@ -188,6 +188,8 @@ const createOrderBody = z.object({
   source: z.enum(["WhatsApp", "Dashboard"]).optional(),
   vouchersToGenerate: z.array(z.enum(["invoice", "delivery_note", "receipt"])).optional(),
   costCenter: objectId.optional(),
+  // Admin only: the place the sale is made from. Omitted means the central deposit.
+  location: objectId.optional(),
 });
 
 const updateOrderBody = z.object({
