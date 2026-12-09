@@ -203,6 +203,20 @@ const generateUniqueSku = async (
   }
 };
 
+// Groups are free text, so "creatina 300 g" and "Creatina  300 g" must land in the same group.
+// Reuses the spelling an active product already has (case-insensitive) instead of creating a variant.
+const resolveGroupName = async (tenantId, value) => {
+  const clean = value?.toString().trim().replace(/\s+/g, " ");
+  if (!clean) return null;
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const existing = await Product.findOne({
+    tenant: tenantId,
+    isActive: { $ne: false },
+    group: { $regex: `^${escaped}$`, $options: "i" },
+  }).select("group").lean();
+  return existing?.group || clean;
+};
+
 const buildProductPayload = async (tenantId, payload, currentProductId = null) => {
   const categories = normalizeCategories(payload.categories, payload.category);
   const name = payload.name?.toString().trim();
@@ -225,7 +239,7 @@ const buildProductPayload = async (tenantId, payload, currentProductId = null) =
     category: categories[0] || undefined,
     categories,
     // undefined leaves the group as it is; null (or empty) clears it on update.
-    group: payload.group === undefined ? undefined : payload.group?.trim() || null,
+    group: payload.group === undefined ? undefined : await resolveGroupName(tenantId, payload.group),
     unitOfMeasure: normalizedUnit,
     type: payload.type || undefined,
     purchaseUnit: payload.purchaseUnit || undefined,
