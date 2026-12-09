@@ -8,6 +8,24 @@ const {
 const { sendError, handleServerError } = require("../utils/http");
 const { purchasesOwnStock, STOCK_ENTRY_CODE, STOCK_ENTRY_MESSAGE } = require("../services/stockEntryPolicy");
 
+const DUPLICATE_PRODUCT_MESSAGES = {
+  name: "Ya existe un producto con ese nombre.",
+  sku: "Ya existe un producto con ese SKU.",
+  barcode: "Ya existe un producto con ese código de barras.",
+};
+
+// A unique index rejects the write with E11000; answer 409 with the field that clashed, not a generic 500.
+const sendDuplicateOrServerError = (res, error, fallbackMessage) => {
+  if (error?.code !== 11000) return handleServerError(res, error, fallbackMessage);
+  const field = Object.keys(error.keyPattern || {}).find((key) => DUPLICATE_PRODUCT_MESSAGES[key]) || "name";
+  return sendError(res, {
+    status: 409,
+    code: "PRODUCT_DUPLICATE",
+    message: DUPLICATE_PRODUCT_MESSAGES[field],
+  });
+};
+exports.sendDuplicateOrServerError = sendDuplicateOrServerError;
+
 const normalizeText = (value = "") =>
   value
     .toString()
@@ -575,7 +593,7 @@ exports.createProduct = async (req, res) => {
     });
     res.status(201).json(newProduct);
   } catch (error) {
-    return handleServerError(res, error, "Error al crear el producto");
+    return sendDuplicateOrServerError(res, error, "Error al crear el producto");
   }
 };
 
@@ -701,7 +719,7 @@ exports.updateProduct = async (req, res) => {
     });
     res.json(updatedProduct);
   } catch (error) {
-    return handleServerError(res, error, "Error al actualizar el producto");
+    return sendDuplicateOrServerError(res, error, "Error al actualizar el producto");
   }
 };
 
