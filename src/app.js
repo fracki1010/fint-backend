@@ -43,7 +43,8 @@ function createApp(options = {}) {
     next();
   }, require("./routes/productRoutes"));
   app.use("/api/orders", authMiddleware, (req, res, next) => {
-    if (req.method === "POST") return planMiddleware.checkLimit("maxOrdersPerMonth")(req, res, next);
+    // Only creating a sale counts toward the monthly limit; a return on an existing sale does not.
+    if (req.method === "POST" && req.path === "/") return planMiddleware.checkLimit("maxOrdersPerMonth")(req, res, next);
     next();
   }, require("./routes/orderRoutes"));
   app.use("/api/vouchers", authMiddleware, require("./routes/voucher.routes"));

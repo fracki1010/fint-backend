@@ -12,6 +12,7 @@ const CASH_CATEGORIES = [
   "varios",
   "deposito",
   "transferencia_entre_cuentas",
+  "devolucion_venta",
 ];
 
 const cashMovementSchema = new mongoose.Schema(

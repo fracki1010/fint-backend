@@ -581,7 +581,21 @@ const ivaReportQuery = z.object({
   to: z.string().optional(),
 });
 
+const createSalesReturnBody = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: objectId,
+        quantity: z.coerce.number().int("La cantidad debe ser un entero").min(1, "Cantidad inválida"),
+      }),
+    )
+    .min(1, "Debés indicar al menos un producto"),
+  refundMethod: z.string().trim().max(40).optional(),
+  notes: z.string().trim().max(300).optional(),
+});
+
 module.exports = {
+  createSalesReturnBody,
   forgotPasswordBody,
   ivaReportQuery,
   createPaymentOrderBody,

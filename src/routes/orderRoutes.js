@@ -2,12 +2,15 @@ const express = require("express");
 const router = express.Router();
 const orderController = require("../controllers/orderController");
 const voucherController = require("../controllers/voucherController");
+const salesReturnController = require("../controllers/salesReturnController");
 const validateRequest = require("../middlewares/validateRequest");
+const { requireRole } = require("../middlewares/roleMiddleware");
 const {
   idParam,
   createOrderBody,
   updateOrderBody,
   includeInactiveQuery,
+  createSalesReturnBody,
 } = require("../validators/schemas");
 const { z } = require("zod");
 
@@ -27,6 +30,20 @@ router.put(
   orderController.updateOrder,
 );
 router.delete("/:id", validateRequest({ params: idParam }), orderController.deleteOrder);
+
+// Partial returns of a delivered sale
+router.get(
+  "/:id/returns",
+  validateRequest({ params: idParam }),
+  requireRole("admin", "ventas", "contabilidad", "lectura"),
+  salesReturnController.listSalesReturns,
+);
+router.post(
+  "/:id/returns",
+  validateRequest({ params: idParam, body: createSalesReturnBody }),
+  requireRole("admin", "ventas"),
+  salesReturnController.createSalesReturn,
+);
 
 // Voucher routes for orders
 router.get(

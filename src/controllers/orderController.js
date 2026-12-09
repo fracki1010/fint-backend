@@ -442,6 +442,7 @@ const IDEMPOTENCY_SCOPES = {
   CREATE: "order:create",
   UPDATE: "order:update",
   DELETE: "order:delete",
+  RETURN: "order:return",
 };
 
 const getIdempotencyKey = (req) => {

@@ -57,6 +57,8 @@ const orderSchema = new mongoose.Schema(
     paidAt: { type: Date, default: null },
     deliveredAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
+    // Total value of the partial returns made on this sale (at sale price). The order keeps its totalAmount.
+    returnedAmount: { type: Number, default: 0, min: 0 },
     stockApplied: { type: Boolean, default: false },
     stockAppliedAt: { type: Date, default: null },
     // Sucursal that made the sale and the user who made it. Sales of a sucursal user
