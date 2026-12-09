@@ -86,21 +86,28 @@ productSchema.index(
     partialFilterExpression: { isActive: { $ne: false } },
   },
 );
+// Only active products hold a SKU or barcode: a deactivated product frees them for a new product.
+// New index names: the old ones (tenant_1_sku_1, tenant_1_barcode_1) must be dropped in each database
+// so the old unique constraint does not keep blocking reuse.
 productSchema.index(
   { tenant: 1, sku: 1 },
   {
+    name: "tenant_1_sku_active_unique",
     unique: true,
     partialFilterExpression: {
       sku: { $type: "string" },
+      isActive: { $ne: false },
     },
   },
 );
 productSchema.index(
   { tenant: 1, barcode: 1 },
   {
+    name: "tenant_1_barcode_active_unique",
     unique: true,
     partialFilterExpression: {
       barcode: { $type: "string" },
+      isActive: { $ne: false },
     },
   },
 );

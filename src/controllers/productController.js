@@ -130,8 +130,10 @@ const validatePresentationCollisions = async (
     orConditions.push({ "presentations.barcode": { $in: barcodes } });
   }
 
+  // Deactivated products do not hold their SKU or barcode anymore, so they can be reused.
   const existing = await Product.findOne({
     tenant: tenantId,
+    isActive: { $ne: false },
     ...(currentProductId ? { _id: { $ne: currentProductId } } : {}),
     $or: orConditions,
   });
