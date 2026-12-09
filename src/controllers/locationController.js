@@ -83,7 +83,8 @@ exports.getLocationStock = async (req, res) => {
         .lean();
 
       return res.json(
-        rows.map((row) => ({
+        // Rows whose product was deleted have no name to show: skip them instead of sending a nameless row.
+        rows.filter((row) => row.product).map((row) => ({
           productId: row.product?._id,
           name: row.product?.name,
           unitOfMeasure: row.product?.unitOfMeasure || "unidad",
