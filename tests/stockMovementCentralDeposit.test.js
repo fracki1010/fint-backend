@@ -28,6 +28,8 @@ beforeAll(async () => {
   mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(mongoServer.getUri());
   app = createApp({ allowedOrigins: ["http://localhost:5173"] });
+  // Background index builds hold collection locks; transactions would time out against them.
+  await Promise.allSettled(Object.values(mongoose.models).map((model) => model.init()));
 });
 
 afterAll(async () => {
@@ -68,5 +70,41 @@ describe("stock movements land in the central deposit", () => {
     expect(row.stock).toBe(7);
     const updated = await Product.findById(product._id).lean();
     expect(updated.stock).toBe(7);
+  });
+
+  it("a MERMA takes the quantity out of the central deposit too", async () => {
+    const product = await Product.create({ tenant: tenantId, name: "Harina", price: 10, stock: 0 });
+    await request(app)
+      .post("/api/stock-movements")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", "10.8.0.2")
+      .send({ product: product._id, type: "ENTRADA", quantity: 40, reason: "Compra" });
+
+    const res = await request(app)
+      .post("/api/stock-movements")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", "10.8.0.3")
+      .send({ product: product._id, type: "MERMA", quantity: 20, reason: "Se rompió" });
+
+    expect([200, 201]).toContain(res.status);
+    const deposit = await Location.findOne({ tenant: tenantId, kind: "deposito" }).lean();
+    const row = await LocationStock.findOne({ tenant: tenantId, location: deposit._id, product: product._id }).lean();
+    const updated = await Product.findById(product._id).lean();
+    expect(updated.stock).toBe(20);
+    expect(row.stock).toBe(20);
+  });
+
+  it("a MERMA larger than the central deposit is rejected and changes nothing", async () => {
+    const product = await Product.create({ tenant: tenantId, name: "Avena", price: 10, stock: 5 });
+
+    const res = await request(app)
+      .post("/api/stock-movements")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", "10.8.0.4")
+      .send({ product: product._id, type: "MERMA", quantity: 9, reason: "Se rompió" });
+
+    expect(res.status).toBe(409);
+    const updated = await Product.findById(product._id).lean();
+    expect(updated.stock).toBe(5);
   });
 });

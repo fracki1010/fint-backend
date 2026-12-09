@@ -253,6 +253,31 @@ exports.createStockMovement = async (req, res) => {
       });
     }
 
+    // Stock that leaves the tenant (sale loss or breakage) leaves the central deposit too, so the
+    // place totals keep matching the product total. Fails the whole movement if the deposit lacks it.
+    if ((type === "SALIDA" || type === "MERMA") && quantity > 0) {
+      const centralDepositId = await ensureCentralDeposit(tenantId);
+      try {
+        await adjustLocationStock({
+          tenantId,
+          locationId: centralDepositId,
+          productId: product,
+          delta: -quantity,
+          session,
+        });
+      } catch (error) {
+        if (error.code !== "INSUFFICIENT_LOCATION_STOCK") throw error;
+        await session.abortTransaction();
+        session.endSession();
+        sessionClosed = true;
+        return sendError(res, {
+          status: 409,
+          code: "INSUFFICIENT_STOCK",
+          message: "Stock insuficiente en el depósito central",
+        });
+      }
+    }
+
     if (idempotencyKey) {
       await IdempotencyKey.create(
         [
