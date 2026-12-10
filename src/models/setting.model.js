@@ -71,6 +71,17 @@ const settingSchema = new mongoose.Schema(
       enum: ["Pendiente", "Preparando", "Entregada"],
       default: "Pendiente",
     },
+    // Quick sales (point of sale, paid on the spot) default to completed; the owner can make them pending.
+    quickSaleSalesStatus: {
+      type: String,
+      enum: ["Pendiente", "Confirmada", "Cancelada"],
+      default: "Confirmada",
+    },
+    quickSaleDeliveryStatus: {
+      type: String,
+      enum: ["Pendiente", "Preparando", "Entregada"],
+      default: "Entregada",
+    },
     // Price tier configuration: custom names and default discounts per tier
     priceTierConfig: {
       names: {

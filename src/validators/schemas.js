@@ -437,6 +437,10 @@ const settingUpdateBody = z.object({
   defaultDeliveryStatus: z
     .enum(["Pendiente", "Preparando", "Entregada"])
     .optional(),
+  quickSaleSalesStatus: z.enum(["Pendiente", "Confirmada", "Cancelada"]).optional(),
+  quickSaleDeliveryStatus: z
+    .enum(["Pendiente", "Preparando", "Entregada"])
+    .optional(),
   priceTierConfig: priceTierConfigSchema,
   admin: z
     .object({
