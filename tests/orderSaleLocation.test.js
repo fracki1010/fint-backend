@@ -127,3 +127,28 @@ describe("admin chooses the place a sale is made from", () => {
     expect(await stockAt(central)).toBe(5);
   });
 });
+
+describe("a sale whose product cannot be found", () => {
+  it("is rejected instead of being saved without taking stock", async () => {
+    const before = { central: await stockAt(central), branch: await stockAt(branch) };
+    const ghost = new mongoose.Types.ObjectId();
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .set("X-Forwarded-For", `10.11.1.${++ip}`)
+      .send({
+        client: client._id.toString(),
+        items: [{ product: "Producto que no existe", productId: ghost.toString(), quantity: 1, price: 100 }],
+        totalAmount: 100,
+        salesStatus: "Confirmada",
+        paymentStatus: "Pagado",
+        paymentMethod: "Efectivo",
+        deliveryStatus: "Entregada",
+        location: branch._id.toString(),
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(JSON.stringify(res.body)).toContain("PRODUCT_NOT_FOUND");
+    expect(await stockAt(central)).toBe(before.central);
+    expect(await stockAt(branch)).toBe(before.branch);
+  });
+});

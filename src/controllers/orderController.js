@@ -320,7 +320,14 @@ const applyStockForOrder = async (order, session, reasonPrefix, source, tenantId
       }).session(session);
     }
 
-    if (!product) continue;
+    // Skipping here would save a sale that never takes its stock, so the whole sale is rejected.
+    if (!product) {
+      throw new HttpError(
+        409,
+        "PRODUCT_NOT_FOUND",
+        `No se encontró el producto para descontar stock: ${item.product}`,
+      );
+    }
 
     let qtyToDeduct = item.quantity;
     let presentationName;
