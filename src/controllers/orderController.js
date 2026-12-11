@@ -15,6 +15,7 @@ const cashClosingService = require("../services/cashClosingService");
 const { HttpError, sendError, handleServerError } = require("../utils/http");
 const { findUncoveredItem } = require("../utils/stockDemand");
 const { assertCanBeInvoiced } = require("../utils/clientFiscal");
+const { GENERIC_CLIENT_NAME } = require("../services/genericClientService");
 const Location = require("../models/location.model");
 const { findCentralDepositId, adjustLocationStock } = require("../services/stockLocationService");
 const { sellerCommission, toProductRates } = require("../services/commissionService");
@@ -710,10 +711,17 @@ exports.createOrder = async (req, res) => {
       }
     }
 
-    // A sale that asks for an invoice needs the client's CUIT/DNI and IVA condition; checked before any stock moves.
-    const asksInvoice = !isSucursalSale && Array.isArray(req.body.vouchersToGenerate) && req.body.vouchersToGenerate.includes("invoice");
-    if (asksInvoice) {
-      assertCanBeInvoiced(await Client.findOne({ _id: client, tenant: tenantId }).session(session).lean());
+    // Consumidor Final is never invoiced: it gets a receipt or nothing, so its invoice request is dropped.
+    // Any other sale that asks for an invoice needs the client's CUIT/DNI and IVA condition, checked before stock moves.
+    const requestedVouchers = !isSucursalSale && Array.isArray(req.body.vouchersToGenerate) ? req.body.vouchersToGenerate : [];
+    let vouchersForSale = requestedVouchers;
+    if (requestedVouchers.includes("invoice") && mongoose.isValidObjectId(client)) {
+      const buyer = await Client.findOne({ _id: client, tenant: tenantId }).session(session).lean();
+      if (buyer?.name === GENERIC_CLIENT_NAME) {
+        vouchersForSale = requestedVouchers.filter((type) => type !== "invoice");
+      } else {
+        assertCanBeInvoiced(buyer);
+      }
     }
 
     // Get client's price list tier for price resolution
@@ -892,7 +900,7 @@ exports.createOrder = async (req, res) => {
     ]);
 
     // Sucursal never generates comprobantes.
-    const vouchersToGenerate = isSucursalSale ? [] : req.body.vouchersToGenerate;
+    const vouchersToGenerate = vouchersForSale;
     // Fire-and-forget: voucher generation and notification don't block response
     const postOps = [];
     if (vouchersToGenerate && Array.isArray(vouchersToGenerate) && vouchersToGenerate.length > 0) {

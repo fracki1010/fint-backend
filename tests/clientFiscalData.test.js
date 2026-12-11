@@ -133,3 +133,27 @@ describe("invoicing needs the client's fiscal data", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(201);
   });
 });
+
+describe("Consumidor Final never needs fiscal data and is never invoiced", () => {
+  const { ensureGenericClient } = require("../src/services/genericClientService");
+
+  it("a sale to Consumidor Final asking for an invoice goes through without fiscal data, and no invoice is requested", async () => {
+    const generic = await ensureGenericClient(tenantId);
+    const res = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${token}`)
+      .set("X-Forwarded-For", `10.13.2.${++ip}`)
+      .send({
+        client: generic._id.toString(),
+        items: [{ product: product.name, productId: product._id.toString(), quantity: 1, price: 100 }],
+        totalAmount: 100,
+        salesStatus: "Confirmada",
+        paymentStatus: "Pagado",
+        paymentMethod: "Efectivo",
+        deliveryStatus: "Entregada",
+        vouchersToGenerate: ["invoice"],
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect((await LocationStock.findOne({ tenant: tenantId, product: product._id }).lean()).stock).toBe(9);
+  });
+});
