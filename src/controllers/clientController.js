@@ -168,11 +168,11 @@ exports.getClientById = async (req, res) => {
 exports.createClient = async (req, res) => {
   try {
     const tenantId = req.user?.tenant;
-    const phone = normalizePhone(req.body.phone);
+    // The phone is optional; a client without one is stored without the field so it stays out of the phone index.
+    const phone = normalizePhone(req.body.phone) || undefined;
     const taxId = normalizeText(req.body.taxId);
 
-
-    const existingClient = await Client.findOne({ tenant: tenantId, phone });
+    const existingClient = phone ? await Client.findOne({ tenant: tenantId, phone }) : null;
     if (existingClient) {
       return sendError(res, {
         status: 409,

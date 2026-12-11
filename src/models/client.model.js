@@ -8,7 +8,8 @@ const clientSchema = new mongoose.Schema(
       index: true,
       required: true,
     },
-    phone: { type: String, required: true },
+    // Optional: a client can be registered by name alone.
+    phone: { type: String },
     name: { type: String },
     taxId: { type: String, default: "" }, // Documento fiscal del cliente
     email: { type: String },
@@ -41,6 +42,11 @@ const clientSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-clientSchema.index({ tenant: 1, phone: 1 }, { unique: true });
+// Only clients with a phone are unique by phone; phoneless clients are not indexed.
+// shortcut: changing these options needs the old tenant_1_phone_1 index dropped once in production.
+clientSchema.index(
+  { tenant: 1, phone: 1 },
+  { unique: true, partialFilterExpression: { phone: { $type: "string" } } },
+);
 
 module.exports = mongoose.model("Client", clientSchema);

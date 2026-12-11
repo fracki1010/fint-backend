@@ -81,7 +81,8 @@ const sell = (token, quantity, location, { delivered = true } = {}) => {
     paymentMethod: "Efectivo",
     ...(delivered ? { deliveryStatus: "Entregada" } : {}),
   };
-  if (location) body.location = location.toString();
+  // "" asks for the central deposit explicitly; null or undefined leaves the field out.
+  if (location !== undefined && location !== null) body.location = location.toString();
   return request(app)
     .post("/api/orders")
     .set("Authorization", `Bearer ${token}`)
@@ -150,5 +151,37 @@ describe("a sale whose product cannot be found", () => {
     expect(JSON.stringify(res.body)).toContain("PRODUCT_NOT_FOUND");
     expect(await stockAt(central)).toBe(before.central);
     expect(await stockAt(branch)).toBe(before.branch);
+  });
+});
+
+describe("an admin tied to a sucursal can still pick the place per sale", () => {
+  let tiedAdminToken;
+
+  beforeAll(async () => {
+    const tiedAdmin = await User.create({
+      tenant: tenantId,
+      fullName: "Admin Aveiro",
+      email: "admin-aveiro@test.local",
+      passwordHash: "not-used",
+      role: "admin",
+      location: branch._id,
+    });
+    tiedAdminToken = jwt.sign({ userId: tiedAdmin._id.toString() }, process.env.JWT_SECRET, { expiresIn: "1h" });
+  });
+
+  it("without a choice, the sale is made from the admin's own sucursal", async () => {
+    const res = await sell(tiedAdminToken, 1, null);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(String(res.body.location)).toBe(String(branch._id));
+    expect(await stockAt(branch)).toBe(4);
+    expect(await stockAt(central)).toBe(5);
+  });
+
+  it("an empty place is the central deposit", async () => {
+    const res = await sell(tiedAdminToken, 2, "");
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body.location).toBeFalsy();
+    expect(await stockAt(central)).toBe(3);
+    expect(await stockAt(branch)).toBe(5);
   });
 });

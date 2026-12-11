@@ -745,14 +745,19 @@ exports.createOrder = async (req, res) => {
       ? sellerCommission(normalizedItems, commissionPercent, productRates)
       : 0;
 
-    // A user tied to a place sells from it. An admin may pick the place; empty means central deposit.
+    // A user tied to a place sells from it. An admin picks the place per sale: "" is the central deposit,
+    // an id is that place, and omitting it keeps the admin's own place (or the central deposit).
     let saleLocationId = req.user?.location || null;
-    if (!req.user?.location && requestedLocation) {
-      const place = await Location.findOne({ _id: requestedLocation, tenant: tenantId, isActive: true })
-        .session(session)
-        .lean();
-      if (!place) throw new HttpError(400, "LOCATION_NOT_FOUND", "El lugar de venta no existe.");
-      saleLocationId = place._id;
+    if (req.user?.role === "admin" && requestedLocation !== undefined) {
+      if (requestedLocation === "") {
+        saleLocationId = null;
+      } else {
+        const place = await Location.findOne({ _id: requestedLocation, tenant: tenantId, isActive: true })
+          .session(session)
+          .lean();
+        if (!place) throw new HttpError(400, "LOCATION_NOT_FOUND", "El lugar de venta no existe.");
+        saleLocationId = place._id;
+      }
     }
 
     const newOrder = new Order({

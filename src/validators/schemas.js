@@ -66,7 +66,7 @@ const clientPayloadBase = {
 const createClientBody = z.object({
   ...clientPayloadBase,
   name: z.string().trim().min(1, "Nombre requerido"),
-  phone: z.string().trim().min(3, "Teléfono requerido"),
+  phone: z.string().trim().min(3, "Teléfono inválido").optional().or(z.literal("")),
   taxId: z.string().trim().optional(),
 });
 
@@ -188,8 +188,8 @@ const createOrderBody = z.object({
   source: z.enum(["WhatsApp", "Dashboard"]).optional(),
   vouchersToGenerate: z.array(z.enum(["invoice", "delivery_note", "receipt"])).optional(),
   costCenter: objectId.optional(),
-  // Admin only: the place the sale is made from. Omitted means the central deposit.
-  location: objectId.optional(),
+  // Admin only: the place the sale is made from. "" means the central deposit; omitted keeps the admin's own place.
+  location: z.union([objectId, z.literal("")]).optional(),
 });
 
 const updateOrderBody = z.object({
