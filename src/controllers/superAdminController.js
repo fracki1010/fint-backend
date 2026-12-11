@@ -7,6 +7,7 @@ const AuditLog = require("../models/auditLog.model");
 const SystemConfig = require("../models/systemConfig.model");
 const { handleServerError } = require("../utils/http");
 const { sendEmail, buildWelcomeEmail } = require("../services/emailService");
+const { ensureGenericClient } = require("../services/genericClientService");
 const bcrypt = require("bcryptjs");
 const {
   COMPLEMENTS,
@@ -239,6 +240,9 @@ const createTenant = async (req, res) => {
       tenant: tenant._id,
       isActive: true,
     });
+
+    // Every company has its generic "Consumidor Final" client from the start.
+    await ensureGenericClient(tenant._id);
 
     // Create settings with supportEmail
     await Setting.create({

@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Client = require("../models/client.model");
 const Order = require("../models/order.model");
+const { ensureGenericClient } = require("../services/genericClientService");
 const {
   createAndDispatchNotification,
 } = require("../services/notificationService");
@@ -63,30 +64,9 @@ const getClientMetrics = async (tenantId, clientId) => {
   };
 };
 
-const GENERIC_CLIENT_NAME = "Consumidor Final";
-const GENERIC_CLIENT_PHONE = "0000000000";
-
 exports.getOrCreateGenericClient = async (req, res) => {
   try {
-    const tenantId = req.user?.tenant;
-
-    let client = await Client.findOne({
-      tenant: tenantId,
-      name: GENERIC_CLIENT_NAME,
-      isActive: { $ne: false },
-    });
-
-    if (!client) {
-      client = new Client({
-        tenant: tenantId,
-        name: GENERIC_CLIENT_NAME,
-        phone: GENERIC_CLIENT_PHONE,
-        taxId: "",
-        isActive: true,
-        debt: 0,
-      });
-      await client.save();
-    }
+    const client = await ensureGenericClient(req.user?.tenant);
 
     res.json({ client });
   } catch (error) {

@@ -10,6 +10,7 @@ const StockMovement = require("../models/stockMovement.model");
 const ClientAccountEntry = require("../models/clientAccountEntry.model");
 const { handleServerError } = require("../utils/http");
 const { getAgingReport } = require("../services/accountService");
+const { GENERIC_CLIENT_NAME } = require("../services/genericClientService");
 
 const buildStartOfDay = (date = new Date()) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -213,10 +214,12 @@ exports.getSummary = async (req, res) => {
         .sort({ createdAt: -1 })
         .limit(6)
         .lean(),
-      Client.countDocuments({ tenant: tenantId }),
-      Client.countDocuments({ tenant: tenantId, isActive: { $ne: false } }),
+      // The generic "Consumidor Final" is not a client the owner registered, so it is left out of client counts.
+      Client.countDocuments({ tenant: tenantId, name: { $ne: GENERIC_CLIENT_NAME } }),
+      Client.countDocuments({ tenant: tenantId, name: { $ne: GENERIC_CLIENT_NAME }, isActive: { $ne: false } }),
       Client.countDocuments({
         tenant: tenantId,
+        name: { $ne: GENERIC_CLIENT_NAME },
         isActive: { $ne: false },
         debt: { $gt: 0 },
       }),
@@ -224,6 +227,7 @@ exports.getSummary = async (req, res) => {
         {
           $match: {
             tenant: tenantId,
+            name: { $ne: GENERIC_CLIENT_NAME },
             isActive: { $ne: false },
             debt: { $gt: 0 },
           },

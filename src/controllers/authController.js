@@ -14,6 +14,7 @@ const { createInvitation } = require("../services/invitationService");
 const { sendEmail, buildPasswordResetEmail } = require("../services/emailService");
 const { logError } = require("../utils/logger");
 const { ensureCentralDeposit } = require("../services/stockLocationService");
+const { ensureGenericClient } = require("../services/genericClientService");
 const {
   deriveEnabledFeatures,
   deriveLimits,
@@ -103,6 +104,7 @@ const createUserInternal = async ({
     trialEndsAt,
   });
   await ensureCentralDeposit(tenant._id);
+  await ensureGenericClient(tenant._id);
 
   const user = await User.create({
     tenant: tenant._id,
