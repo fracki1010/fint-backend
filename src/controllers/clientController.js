@@ -186,6 +186,7 @@ exports.createClient = async (req, res) => {
       phone,
       name: req.body.name?.trim(),
       taxId,
+      ivaCondition: req.body.ivaCondition?.trim() || undefined,
       email: req.body.email?.trim() || undefined,
       address: req.body.address?.trim() || undefined,
       fiscalAddress:
@@ -232,11 +233,10 @@ exports.updateClient = async (req, res) => {
     const nextPhone = req.body.phone ? normalizePhone(req.body.phone) : client.phone;
     const nextTaxId =
       req.body.taxId !== undefined ? normalizeText(req.body.taxId) : client.taxId;
-    const duplicated = await Client.findOne({
-      tenant: tenantId,
-      _id: { $ne: req.params.id },
-      phone: nextPhone,
-    });
+    // Only a phone can clash; a phoneless client must not match other clients.
+    const duplicated = nextPhone
+      ? await Client.findOne({ tenant: tenantId, _id: { $ne: req.params.id }, phone: nextPhone })
+      : null;
 
     if (duplicated) {
       return sendError(res, {
@@ -246,11 +246,14 @@ exports.updateClient = async (req, res) => {
       });
     }
 
-
     Object.assign(client, {
       name: req.body.name?.trim() ?? client.name,
       phone: nextPhone,
       taxId: nextTaxId,
+      ivaCondition:
+        req.body.ivaCondition !== undefined
+          ? req.body.ivaCondition?.trim() || undefined
+          : client.ivaCondition,
       email:
         req.body.email !== undefined ? req.body.email?.trim() || undefined : client.email,
       address:

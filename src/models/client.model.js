@@ -11,7 +11,9 @@ const clientSchema = new mongoose.Schema(
     // Optional: a client can be registered by name alone.
     phone: { type: String },
     name: { type: String },
-    taxId: { type: String, default: "" }, // Documento fiscal del cliente
+    taxId: { type: String, default: "" }, // CUIT/DNI: needed only to invoice the client
+    // Condición frente al IVA: needed only to invoice the client (validated in the API)
+    ivaCondition: { type: String, default: "" },
     email: { type: String },
     address: { type: String },
     fiscalAddress: { type: String, default: "" },

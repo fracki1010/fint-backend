@@ -122,6 +122,8 @@ describe("Voucher API Integration", () => {
         name: "Test Client",
         phone: "5491111111111",
         taxId: "20-11111111-1",
+        // Invoices need the IVA condition too (see assertCanBeInvoiced).
+        ivaCondition: "Responsable Inscripto",
       });
     expect(clientResponse.status).toBe(201);
     clientId = clientResponse.body._id;

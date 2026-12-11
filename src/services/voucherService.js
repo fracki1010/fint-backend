@@ -7,6 +7,7 @@ const Client = require("../models/client.model");
 const Setting = require("../models/setting.model");
 const { generateVoucherPdf, buildVoucherFilePath } = require("../utils/voucherPdf");
 const { HttpError } = require("../utils/http");
+const { assertCanBeInvoiced } = require("../utils/clientFiscal");
 const { logError } = require("../utils/logger");
 
 // Default prefixes by voucher type
@@ -171,6 +172,7 @@ const generateVoucher = async (orderId, type, userId, options = {}) => {
 
   // Get client info
   const client = order.client || {};
+  if (type === "invoice") assertCanBeInvoiced(client);
 
   await ensureCounter(type, tenantId);
 

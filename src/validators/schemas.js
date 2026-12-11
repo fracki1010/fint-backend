@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { IVA_CONDITIONS } = require("../utils/clientFiscal");
 
 const objectId = z
   .string()
@@ -50,24 +51,26 @@ const clientOrdersQuery = z.object({
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
 
+// Only the name is required to register a client. Every other field may be empty ("" means "not set").
+const optionalText = z.string().trim().optional().or(z.literal(""));
+
 const clientPayloadBase = {
   name: z.string().trim().min(1, "Nombre requerido").optional(),
-  phone: z.string().trim().min(3, "Teléfono requerido").optional(),
-  taxId: z.string().trim().optional(),
+  phone: z.string().trim().min(3, "Teléfono inválido").optional().or(z.literal("")),
+  taxId: optionalText,
+  ivaCondition: z.enum(IVA_CONDITIONS).optional().or(z.literal("")),
   email: z.string().trim().email("Email inválido").optional().or(z.literal("")),
-  address: z.string().trim().optional(),
-  fiscalAddress: z.string().trim().optional(),
-  company: z.string().trim().optional(),
-  notes: z.string().trim().optional(),
+  address: optionalText,
+  fiscalAddress: optionalText,
+  company: optionalText,
+  notes: optionalText,
   debt: z.coerce.number().min(0, "La deuda no puede ser negativa").optional(),
   priceList: z.enum(["retail", "wholesale", "distributor"]).optional(),
 };
 
 const createClientBody = z.object({
   ...clientPayloadBase,
-  name: z.string().trim().min(1, "Nombre requerido"),
-  phone: z.string().trim().min(3, "Teléfono inválido").optional().or(z.literal("")),
-  taxId: z.string().trim().optional(),
+  name: z.string().trim().min(1, "El nombre es obligatorio"),
 });
 
 const updateClientBody = z.object(clientPayloadBase);

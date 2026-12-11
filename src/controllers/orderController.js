@@ -14,6 +14,7 @@ const voucherService = require("../services/voucherService");
 const cashClosingService = require("../services/cashClosingService");
 const { HttpError, sendError, handleServerError } = require("../utils/http");
 const { findUncoveredItem } = require("../utils/stockDemand");
+const { assertCanBeInvoiced } = require("../utils/clientFiscal");
 const Location = require("../models/location.model");
 const { findCentralDepositId, adjustLocationStock } = require("../services/stockLocationService");
 const { sellerCommission, toProductRates } = require("../services/commissionService");
@@ -707,6 +708,12 @@ exports.createOrder = async (req, res) => {
           "Las ventas de sucursal son solo a Consumidor Final.",
         );
       }
+    }
+
+    // A sale that asks for an invoice needs the client's CUIT/DNI and IVA condition; checked before any stock moves.
+    const asksInvoice = !isSucursalSale && Array.isArray(req.body.vouchersToGenerate) && req.body.vouchersToGenerate.includes("invoice");
+    if (asksInvoice) {
+      assertCanBeInvoiced(await Client.findOne({ _id: client, tenant: tenantId }).session(session).lean());
     }
 
     // Get client's price list tier for price resolution
