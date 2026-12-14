@@ -746,20 +746,6 @@ exports.createOrder = async (req, res) => {
       : null;
     if (sucursalPayment) nextPaymentStatus = sucursalPayment.paymentStatus;
 
-    // Sucursal sellers earn a commission on the margin; the percent is snapshotted on the order.
-    let commissionPercent = 0;
-    let productRates = new Map();
-    if (isSucursalSale && actorUserId) {
-      const seller = await User.findById(actorUserId)
-        .select("commissionPercent productCommissions")
-        .session(session)
-        .lean();
-      commissionPercent = seller?.commissionPercent || 0;
-      productRates = toProductRates(seller?.productCommissions);
-    }
-    const commission = isSucursalSale
-      ? sellerCommission(normalizedItems, commissionPercent, productRates)
-      : 0;
 
     // A user tied to a place sells from it. An admin picks the place per sale: "" is the central deposit,
     // an id is that place, and omitting it keeps the admin's own place (or the central deposit).
@@ -789,6 +775,16 @@ exports.createOrder = async (req, res) => {
       }
       sellerId = member._id;
     }
+
+    // A sucursal seller earns a commission on the margin, whoever records the sale; the percent is snapshotted on the order.
+    const commissionSeller = sellerId
+      ? await User.findById(sellerId).select("role commissionPercent productCommissions").session(session).lean()
+      : null;
+    const earnsCommission = commissionSeller?.role === "sucursal";
+    const commissionPercent = earnsCommission ? commissionSeller.commissionPercent || 0 : 0;
+    const commission = earnsCommission
+      ? sellerCommission(normalizedItems, commissionPercent, toProductRates(commissionSeller.productCommissions))
+      : 0;
 
     const newOrder = new Order({
       tenant: tenantId,

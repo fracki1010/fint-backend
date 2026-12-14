@@ -212,6 +212,15 @@ describe("admin records the sale under a member of its place", () => {
     expect(String(res.body.seller._id ?? res.body.seller)).toBe(String(inBranch._id));
   });
 
+  it("the seller earns the commission the sale would give them", async () => {
+    const seller = await User.create({ tenant: tenantId, fullName: "Vendedora comision", email: `comision-${++ip}@test.local`, passwordHash: "not-used", role: "sucursal", location: branch._id, commissionPercent: 10 });
+    const res = await sellAs(seller._id, branch);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    // Margin 50 (price 100, cost 50) at 10%.
+    expect(res.body.commissionPercent).toBe(10);
+    expect(res.body.commission).toBe(5);
+  });
+
   it("a member from another place is rejected and changes nothing", async () => {
     const elsewhere = await member(central);
     const before = await stockAt(branch);
