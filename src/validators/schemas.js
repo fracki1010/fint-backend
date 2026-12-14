@@ -193,6 +193,8 @@ const createOrderBody = z.object({
   costCenter: objectId.optional(),
   // Admin only: the place the sale is made from. "" means the central deposit; omitted keeps the admin's own place.
   location: z.union([objectId, z.literal("")]).optional(),
+  // Admin only: the member who made the sale. Must work at the sale's place.
+  seller: objectId.optional(),
 });
 
 const updateOrderBody = z.object({

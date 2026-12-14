@@ -185,3 +185,45 @@ describe("an admin tied to a sucursal can still pick the place per sale", () => 
     expect(await stockAt(branch)).toBe(5);
   });
 });
+
+describe("admin records the sale under a member of its place", () => {
+  const member = async (location) =>
+    User.create({ tenant: tenantId, fullName: "Miembro", email: `miembro-${++ip}@test.local`, passwordHash: "not-used", role: "sucursal", location: location._id });
+
+  const sellAs = (seller, location) => {
+    const body = {
+      client: client._id.toString(),
+      items: [{ product: product.name, productId: product._id.toString(), quantity: 1, price: 100 }],
+      totalAmount: 100,
+      salesStatus: "Confirmada",
+      paymentStatus: "Pagado",
+      paymentMethod: "Efectivo",
+      deliveryStatus: "Entregada",
+      location: location._id.toString(),
+      seller: seller.toString(),
+    };
+    return request(app).post("/api/orders").set("Authorization", `Bearer ${adminToken}`).set("X-Forwarded-For", `10.11.1.${++ip}`).send(body);
+  };
+
+  it("a member who works at the place is recorded as the seller", async () => {
+    const inBranch = await member(branch);
+    const res = await sellAs(inBranch._id, branch);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(String(res.body.seller._id ?? res.body.seller)).toBe(String(inBranch._id));
+  });
+
+  it("a member from another place is rejected and changes nothing", async () => {
+    const elsewhere = await member(central);
+    const before = await stockAt(branch);
+    const res = await sellAs(elsewhere._id, branch);
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain("SELLER_NOT_IN_PLACE");
+    expect(await stockAt(branch)).toBe(before);
+  });
+
+  it("an unknown seller is rejected", async () => {
+    const res = await sellAs(new mongoose.Types.ObjectId(), branch);
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain("SELLER_NOT_FOUND");
+  });
+});

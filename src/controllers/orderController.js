@@ -679,6 +679,7 @@ exports.createOrder = async (req, res) => {
       paymentSplits,
       costCenter,
       location: requestedLocation,
+      seller: requestedSeller,
     } = req.body;
     const orderSettings = await getOrderSettings(tenantId);
 
@@ -775,6 +776,20 @@ exports.createOrder = async (req, res) => {
       }
     }
 
+    // An admin can record the sale under a member of the place it is made from.
+    let sellerId = actorUserId || null;
+    if (req.user?.role === "admin" && requestedSeller) {
+      const member = await User.findOne({ _id: requestedSeller, tenant: tenantId, isActive: true })
+        .select("location")
+        .session(session)
+        .lean();
+      if (!member) throw new HttpError(400, "SELLER_NOT_FOUND", "El vendedor no existe.");
+      if (String(member.location || "") !== String(saleLocationId || "")) {
+        throw new HttpError(400, "SELLER_NOT_IN_PLACE", "El vendedor no trabaja en el lugar de venta.");
+      }
+      sellerId = member._id;
+    }
+
     const newOrder = new Order({
       tenant: tenantId,
       location: saleLocationId,
@@ -794,7 +809,7 @@ exports.createOrder = async (req, res) => {
             amount: Number(split.amount) || 0,
           })),
       costCenter: costCenter || null,
-      seller: actorUserId || null,
+      seller: sellerId,
       commissionPercent,
       commission,
       ...buildStatePatch(

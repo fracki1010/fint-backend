@@ -74,6 +74,7 @@ const toPublicUser = (u) => ({
     percent: entry.percent,
   })),
   isActive: u.isActive,
+  location: u.location ?? null,
   lastLoginAt: u.lastLoginAt,
   createdAt: u.createdAt,
 });
