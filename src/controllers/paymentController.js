@@ -177,6 +177,9 @@ async function processApprovedPayment(paymentData) {
       subscriptionStartedAt: now,
       subscriptionEndsAt: oneMonthLater,
     };
+    // A paid subscription ends the trial, so the trial banner stops showing.
+    tenant.trialEndsAt = null;
+    tenant.trialConvertedAt = now;
 
     await tenant.save();
 

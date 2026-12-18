@@ -378,6 +378,11 @@ const updateTenant = async (req, res) => {
 
     // Update billing
     if (billing) updates.billing = { ...tenant.billing, ...billing };
+    // Marking the subscription as paid ends the trial, so the trial banner stops showing.
+    if (billing?.paymentStatus === "paid") {
+      updates.trialEndsAt = null;
+      updates.trialConvertedAt = new Date();
+    }
     
     // Update metadata
     if (metadata) updates.metadata = { ...tenant.metadata, ...metadata };
