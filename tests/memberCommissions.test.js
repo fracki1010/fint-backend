@@ -167,7 +167,8 @@ describe("member commission profile", () => {
   });
 
   it("filters the payment history by day and rejects malformed dates", async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    // The controller buckets payments by business day, so "today" must use the same zone.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
     const future = "2999-01-01";
 
     const none = await request(app)
