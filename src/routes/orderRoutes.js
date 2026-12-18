@@ -26,6 +26,7 @@ router.get("/:id", validateRequest({ params: idParam }), orderController.getOrde
 router.post("/", validateRequest({ body: createOrderBody }), orderController.createOrder);
 router.put(
   "/:id",
+  requireRole("admin", "ventas"),
   validateRequest({ params: idParam, body: updateOrderBody }),
   orderController.updateOrder,
 );
