@@ -12,6 +12,7 @@ router.post("/tenants", superAdminController.createTenant);
 router.get("/tenants/:id", superAdminController.getTenantById);
 router.patch("/tenants/:id", superAdminController.updateTenant);
 router.delete("/tenants/:id", superAdminController.suspendTenant);
+router.post("/tenants/:id/payments", superAdminController.recordPayment);
 
 // Analytics
 router.get("/analytics", superAdminController.getAnalytics);

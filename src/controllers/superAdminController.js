@@ -4,6 +4,7 @@ const Setting = require("../models/setting.model");
 const { Product } = require("../models/product.model");
 const Order = require("../models/order.model");
 const AuditLog = require("../models/auditLog.model");
+const Payment = require("../models/payment.model");
 const SystemConfig = require("../models/systemConfig.model");
 const { handleServerError } = require("../utils/http");
 const { sendEmail, buildWelcomeEmail } = require("../services/emailService");
@@ -686,12 +687,77 @@ const updatePricing = async (req, res) => {
   }
 };
 
+/**
+ * @desc    Record a payment received outside MercadoPago (transfer or cash) and extend the subscription
+ * @route   POST /api/superadmin/tenants/:id/payments
+ * @access  SuperAdmin only
+ */
+const recordPayment = async (req, res) => {
+  try {
+    const amount = Number(req.body?.amount);
+    const months = Number(req.body?.months ?? 1);
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 200) : "";
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, message: "Ingresá un monto mayor a 0." });
+    }
+    if (!Number.isInteger(months) || months < 1 || months > 12) {
+      return res.status(400).json({ success: false, message: "La cantidad de meses debe estar entre 1 y 12." });
+    }
+
+    const tenant = await Tenant.findById(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ success: false, message: "Tenant no encontrado" });
+    }
+
+    const now = new Date();
+    const subscriptionEndsAt = new Date(now);
+    subscriptionEndsAt.setMonth(subscriptionEndsAt.getMonth() + months);
+
+    const payment = await Payment.create({
+      tenant: tenant._id,
+      plan: tenant.plan,
+      totalPrice: amount,
+      amount,
+      currency: "ARS",
+      status: "approved",
+      paymentMethod: "manual",
+      paidAt: now,
+      metadata: { note, months, recordedBy: String(req.user._id) },
+    });
+
+    // Same effect as an approved MercadoPago payment, except the trial, which the superadmin keeps.
+    tenant.status = "active";
+    tenant.billing = {
+      ...tenant.billing,
+      paymentStatus: "paid",
+      subscriptionStartedAt: now,
+      subscriptionEndsAt,
+    };
+    await tenant.save();
+
+    await AuditLog.create({
+      action: "tenant.payment_recorded",
+      admin: req.user._id,
+      tenant: tenant._id,
+      details: { paymentId: payment._id, amount, months },
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+    });
+
+    return res.status(201).json({ success: true, message: "Pago registrado", payment });
+  } catch (error) {
+    return handleServerError(res, error, "Error al registrar el pago");
+  }
+};
+
 module.exports = {
   getAllTenants,
   getTenantById,
   createTenant,
   updateTenant,
   suspendTenant,
+  recordPayment,
   getAnalytics,
   getAuditLogs,
   getPricing,

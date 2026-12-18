@@ -10,6 +10,7 @@ const ACTION_ENUM = [
   "tenant.plan_changed",
   "tenant.limit_changed",
   "tenant.deleted",
+  "tenant.payment_recorded",
   // User admin actions
   "user.created_by_superadmin",
   "user.deleted_by_superadmin",
