@@ -41,7 +41,8 @@ function auditMiddleware(req, res, next) {
       `${req.method.toUpperCase()} ${resourceType || "api"}`
         .trim()
         .replace(/\s+/g, "_")
-        .toUpperCase();
+        .toUpperCase()
+        .replace(/-/g, "_");
 
     const user = req.user || null;
 
