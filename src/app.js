@@ -113,6 +113,7 @@ function createApp(options = {}) {
   );
   app.use("/api/cost-centers", authMiddleware, planMiddleware.requireFeature("cost_centers"), require("./routes/costCenterRoutes"));
   app.use("/api/locations", authMiddleware, planMiddleware.requireFeature("multi_location"), require("./routes/locationRoutes"));
+  app.use("/api/combos", authMiddleware, planMiddleware.requireFeature("combos"), require("./routes/comboRoutes"));
   app.use(
     "/api/treasury",
     authMiddleware,

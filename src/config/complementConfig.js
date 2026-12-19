@@ -62,6 +62,12 @@ const COMPLEMENTS = {
     price: 2000,
     features: [],
   },
+  combos: {
+    id: "combos",
+    name: "Combos",
+    price: 2000,
+    features: ["combos"],
+  },
   multi_location: {
     id: "multi_location",
     name: "Múltiples Lugares",
