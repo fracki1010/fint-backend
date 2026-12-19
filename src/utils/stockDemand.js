@@ -13,12 +13,33 @@ const baseQuantityFor = (item, product) => {
   return presentation ? quantity * (Number(presentation.equivalentQty) || 0) : quantity;
 };
 
+// A combo line takes stock through its components, as they were at the sale (item.components).
+// Every other line stays as it is.
+const expandItemsForStock = (items) => {
+  const lines = [];
+  for (const item of items || []) {
+    if (!item.comboId) {
+      lines.push(item);
+      continue;
+    }
+    for (const component of item.components || []) {
+      lines.push({
+        product: component.name,
+        productId: component.productId,
+        presentationId: null,
+        quantity: (Number(component.quantity) || 0) * (Number(item.quantity) || 0),
+      });
+    }
+  }
+  return lines;
+};
+
 // Units per product id that the given orders will take from stock.
 const sumDemandByProduct = (orders, productsById) => {
   const demand = new Map();
 
   for (const order of orders) {
-    for (const item of order.items || []) {
+    for (const item of expandItemsForStock(order.items)) {
       if (!item.productId) continue;
 
       const key = String(item.productId);
@@ -49,4 +70,4 @@ const findUncoveredItem = ({ requestedOrder, pendingOrders, productsById }) => {
   return null;
 };
 
-module.exports = { baseQuantityFor, sumDemandByProduct, findUncoveredItem };
+module.exports = { baseQuantityFor, expandItemsForStock, sumDemandByProduct, findUncoveredItem };

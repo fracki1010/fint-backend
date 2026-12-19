@@ -123,6 +123,10 @@ exports.createSalesReturn = async (req, res) => {
 
     const order = await Order.findOne({ _id: orderId, tenant: tenantId }).session(session);
     if (!order) throw new HttpError(404, "ORDER_NOT_FOUND", "Orden no encontrada");
+    // Returns are per product and cannot split a combo yet; a combo sale is returned as a whole later.
+    if (order.items.some((item) => item.comboId)) {
+      throw new HttpError(409, "COMBO_RETURN_NOT_SUPPORTED", "Las ventas con combos no admiten devoluciones todavía.");
+    }
     if (isOutsideUserPlace(req, order)) throw new HttpError(404, "ORDER_NOT_FOUND", "Orden no encontrada");
     if (order.salesStatus === "Cancelada") {
       throw new HttpError(409, "ORDER_CANCELLED", "Una venta cancelada no admite devoluciones");

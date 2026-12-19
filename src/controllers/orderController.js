@@ -13,7 +13,8 @@ const {
 const voucherService = require("../services/voucherService");
 const cashClosingService = require("../services/cashClosingService");
 const { HttpError, sendError, handleServerError } = require("../utils/http");
-const { findUncoveredItem } = require("../utils/stockDemand");
+const { findUncoveredItem, expandItemsForStock } = require("../utils/stockDemand");
+const Combo = require("../models/combo.model");
 const { assertCanBeInvoiced } = require("../utils/clientFiscal");
 const { GENERIC_CLIENT_NAME } = require("../services/genericClientService");
 const Location = require("../models/location.model");
@@ -222,6 +223,43 @@ const catalogPriceFor = (product, presentationId) => {
   return Number(presentation.price) || 0;
 };
 
+// A combo sells as one line. Its components and their costs are snapshotted so later edits to the
+// combo or to product costs do not change this sale.
+const resolveComboItem = async (rawItem, tenantId, session, catalogPriceOnly) => {
+  const combo = await Combo.findOne({ _id: rawItem.comboId, tenant: tenantId, isActive: true })
+    .session(session)
+    .lean();
+  if (!combo) throw new HttpError(404, "COMBO_NOT_FOUND", "Combo no encontrado.");
+
+  const products = await Product.find({
+    _id: { $in: combo.components.map((c) => c.productId) },
+    tenant: tenantId,
+  })
+    .select("name costPrice")
+    .session(session)
+    .lean();
+  const productsById = new Map(products.map((p) => [String(p._id), p]));
+
+  const components = combo.components.map((c) => {
+    const product = productsById.get(String(c.productId));
+    if (!product) {
+      throw new HttpError(409, "PRODUCT_NOT_FOUND", "Un producto del combo ya no existe.");
+    }
+    return { productId: c.productId, name: product.name, quantity: c.quantity, unitCost: Number(product.costPrice) || 0 };
+  });
+
+  const hasRequestedPrice = rawItem.price !== undefined && rawItem.price !== null && rawItem.price !== "";
+  return {
+    comboId: combo._id,
+    product: combo.name,
+    quantity: Number(rawItem.quantity) || 0,
+    price: catalogPriceOnly || !hasRequestedPrice ? combo.price : Number(rawItem.price) || 0,
+    unitCostAtSale: components.reduce((sum, c) => sum + c.unitCost * c.quantity, 0),
+    presentationId: null,
+    components: components.map(({ unitCost, ...component }) => component),
+  };
+};
+
 const resolveOrderItemsWithCostSnapshot = async (
   items,
   tenantId,
@@ -232,6 +270,11 @@ const resolveOrderItemsWithCostSnapshot = async (
   const normalizedItems = [];
 
   for (const rawItem of items || []) {
+    if (rawItem.comboId) {
+      normalizedItems.push(await resolveComboItem(rawItem, tenantId, session, catalogPriceOnly));
+      continue;
+    }
+
     const normalized = {
       product: rawItem.product,
       quantity: Number(rawItem.quantity) || 0,
@@ -303,7 +346,7 @@ const moveOrderPlaceStock = async (order, tenantId, session, productId, delta) =
 };
 
 const applyStockForOrder = async (order, session, reasonPrefix, source, tenantId) => {
-  for (const item of order.items) {
+  for (const item of expandItemsForStock(order.items)) {
     let product = null;
 
     if (item.productId) {
@@ -373,7 +416,7 @@ const applyStockForOrder = async (order, session, reasonPrefix, source, tenantId
 };
 
 const revertStockForOrder = async (order, session, source, tenantId) => {
-  for (const item of order.items) {
+  for (const item of expandItemsForStock(order.items)) {
     let product = null;
 
     if (item.productId) {
@@ -608,7 +651,7 @@ const assertStockCoversPendingOrders = async (order, session, tenantId) => {
 
   const productIds = new Set();
   for (const o of [order, ...pendingOrders]) {
-    for (const item of o.items || []) {
+    for (const item of expandItemsForStock(o.items)) {
       if (item.productId) productIds.add(String(item.productId));
     }
   }

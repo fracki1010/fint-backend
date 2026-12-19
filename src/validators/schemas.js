@@ -148,6 +148,7 @@ const orderItemSchema = z.object({
   price: z.coerce.number().min(0, "Precio inválido"),
   productId: objectId.optional(),
   presentationId: objectId.optional(),
+  comboId: objectId.optional(),
 });
 
 const receiptItemSchema = z.object({
