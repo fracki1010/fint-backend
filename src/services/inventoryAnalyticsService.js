@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Order = require("../models/order.model");
 const { Product } = require("../models/product.model");
+const { comboComponentStages, COMPONENT_QUANTITY, mergeSalesRows } = require("../utils/comboComponentSales");
 
 // Windows are measured in days back from now. "prev30" is derived as sold60 - sold30.
 const DAYS_LONG = 90;
@@ -84,46 +85,55 @@ const loadRotationFacts = async (tenantId, now = new Date()) => {
   const tenantObjectId = new mongoose.Types.ObjectId(String(tenantId));
   const daysAgo = (days) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 
-  const [salesRows, products] = await Promise.all([
+  // Sold quantity per window; `quantityField` is the item quantity or the component quantity of a combo.
+  const windowGroup = (idExpr, quantityField) => ({
+    _id: idExpr,
+    sold30: {
+      $sum: { $cond: [{ $gte: ["$createdAt", daysAgo(30)] }, quantityField, 0] },
+    },
+    sold60: {
+      $sum: { $cond: [{ $gte: ["$createdAt", daysAgo(IDLE_DAYS)] }, quantityField, 0] },
+    },
+    sold90: { $sum: quantityField },
+  });
+  const salesMatch = {
+    tenant: tenantObjectId,
+    createdAt: { $gte: daysAgo(DAYS_LONG) },
+    salesStatus: { $ne: "Cancelada" },
+  };
+
+  const [regularRows, comboComponentRows, products] = await Promise.all([
     Order.aggregate([
-      {
-        $match: {
-          tenant: tenantObjectId,
-          createdAt: { $gte: daysAgo(DAYS_LONG) },
-          salesStatus: { $ne: "Cancelada" },
-        },
-      },
+      { $match: salesMatch },
       { $unwind: "$items" },
-      { $match: { "items.productId": { $ne: null } } },
+      { $match: { "items.productId": { $ne: null }, "items.comboId": null } },
       {
         $group: {
-          _id: "$items.productId",
-          sold30: {
-            $sum: { $cond: [{ $gte: ["$createdAt", daysAgo(30)] }, "$items.quantity", 0] },
-          },
-          sold60: {
-            $sum: { $cond: [{ $gte: ["$createdAt", daysAgo(IDLE_DAYS)] }, "$items.quantity", 0] },
-          },
-          sold90: { $sum: "$items.quantity" },
+          ...windowGroup("$items.productId", "$items.quantity"),
           revenue90: { $sum: { $multiply: ["$items.price", "$items.quantity"] } },
           cost90: { $sum: { $multiply: ["$items.unitCostAtSale", "$items.quantity"] } },
         },
       },
+    ]),
+    Order.aggregate([
+      ...comboComponentStages(salesMatch),
+      { $group: windowGroup("$items.components.productId", COMPONENT_QUANTITY) },
     ]),
     Product.find({ tenant: tenantObjectId, isActive: { $ne: false } })
       .select("name stock costPrice unitOfMeasure category")
       .lean(),
   ]);
 
+  // Component rows carry volume only, so their revenue and cost default to 0.
   const salesByProduct = new Map(
-    salesRows.map((row) => [
+    mergeSalesRows([...regularRows, ...comboComponentRows]).map((row) => [
       String(row._id),
       {
         sold30: row.sold30,
         sold60: row.sold60,
         sold90: row.sold90,
-        revenue90: row.revenue90,
-        cost90: row.cost90,
+        revenue90: row.revenue90 || 0,
+        cost90: row.cost90 || 0,
       },
     ]),
   );

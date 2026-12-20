@@ -11,6 +11,40 @@ const ClientAccountEntry = require("../models/clientAccountEntry.model");
 const { handleServerError } = require("../utils/http");
 const { getAgingReport } = require("../services/accountService");
 const { GENERIC_CLIENT_NAME } = require("../services/genericClientService");
+const { comboComponentStages, COMPONENT_QUANTITY, mergeSalesRows } = require("../utils/comboComponentSales");
+
+// Top 5 products by units sold. Combo lines count through their components, not as a single "product".
+const loadTopProducts = async (tenantId) => {
+  const salesMatch = { tenant: tenantId, salesStatus: { $ne: "Cancelada" } };
+  const [regularRows, componentRows] = await Promise.all([
+    Order.aggregate([
+      { $match: salesMatch },
+      { $unwind: "$items" },
+      { $match: { "items.comboId": null } },
+      {
+        $group: {
+          _id: "$items.productId",
+          name: { $first: "$items.product" },
+          quantitySold: { $sum: "$items.quantity" },
+          revenue: { $sum: { $multiply: ["$items.quantity", "$items.price"] } },
+        },
+      },
+    ]),
+    Order.aggregate([
+      ...comboComponentStages(salesMatch),
+      {
+        $group: {
+          _id: "$items.components.productId",
+          quantitySold: { $sum: COMPONENT_QUANTITY },
+        },
+      },
+    ]),
+  ]);
+
+  return mergeSalesRows([...regularRows, ...componentRows])
+    .sort((a, b) => b.quantitySold - a.quantitySold || (b.revenue || 0) - (a.revenue || 0))
+    .slice(0, 5);
+};
 
 const buildStartOfDay = (date = new Date()) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -190,20 +224,7 @@ exports.getSummary = async (req, res) => {
         .select("name sku stock minStock costPrice unitOfMeasure")
         .sort({ name: 1 })
         .lean(),
-      Order.aggregate([
-        { $match: { tenant: tenantId, salesStatus: { $ne: "Cancelada" } } },
-        { $unwind: "$items" },
-        {
-          $group: {
-            _id: "$items.productId",
-            name: { $first: "$items.product" },
-            quantitySold: { $sum: "$items.quantity" },
-            revenue: { $sum: { $multiply: ["$items.quantity", "$items.price"] } },
-          },
-        },
-        { $sort: { quantitySold: -1, revenue: -1 } },
-        { $limit: 5 },
-      ]),
+      loadTopProducts(tenantId),
       Order.find({ tenant: tenantId, salesStatus: { $ne: "Cancelada" } })
         .populate("client", "name phone")
         .sort({ createdAt: -1 })
