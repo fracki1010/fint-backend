@@ -36,6 +36,12 @@ const formatDate = (date) => {
   return new Date(date).toLocaleDateString("es-AR");
 };
 
+// Text for the component line under a combo item: "Incluye: Proteina x1, Creatina x2".
+const comboDetailText = (item, qty) =>
+  `Incluye: ${item.components
+    .map((component) => `${component.name} x${Number(component.quantity || 0) * qty}`)
+    .join(", ")}`;
+
 const numberToWords = (num) => {
   const units = ["", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve"];
   const teens = ["diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve"];
@@ -454,6 +460,11 @@ const generateInvoiceTemplate = async (doc, data) => {
       formatMoney(price),
       formatMoney(subtotal),
     ]);
+
+    // A combo line lists the components it was made of, as they were at the sale.
+    if (item.comboId && Array.isArray(item.components) && item.components.length) {
+      layout.drawTableRow(columns, [comboDetailText(item, qty), "", "", ""]);
+    }
   });
 
   const totalAmount = Number(order.totalAmount || 0);
@@ -511,6 +522,9 @@ const generateDeliveryNoteTemplate = async (doc, data) => {
   items.forEach((item) => {
     const qty = Number(item.quantity || 0);
     layout.drawTableRow(columns, [item.product || "-", qty.toString()]);
+    if (item.comboId && Array.isArray(item.components) && item.components.length) {
+      layout.drawTableRow(columns, [comboDetailText(item, qty), ""]);
+    }
   });
 
   // Summary
@@ -716,6 +730,7 @@ const buildVoucherFilePath = ({ tenantId, type, number, baseDir = "comprobantes"
 
 module.exports = {
   generateVoucherPdf,
+  comboDetailText,
   buildVoucherFilePath,
   formatMoney,
   formatDate,
