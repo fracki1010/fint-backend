@@ -1,9 +1,6 @@
 /**
- * @fileoverview KAN-34: stock entries from purchases. A receipt adds exactly what was really
- * received, once, to the central deposit; presentations convert to base units; the average cost
- * (AVCO) follows the weighted formula; a cancelled purchase reverses its debt and its stock.
- * Known defect covered as it.fails: POST /receive marks the whole purchase RECEIVED even when only
- * some lines were sent, so the rest of the order is never received.
+ * @fileoverview KAN-34: purchase stock entries. A purchase's receipts can never add more than was ordered,
+ * and /receive closes a purchase only when every line is received in full.
  */
 
 const mongoose = require("mongoose");
@@ -144,7 +141,7 @@ describe("KAN-34 entradas de stock por compra", () => {
   // Known defect (KAN-34): receipts validate each remit against the ordered quantity, not against
   // what was already received, and a receipt never changes the purchase status. A second full
   // receipt is therefore accepted and duplicates the stock. When fixed, this starts failing: turn it into it().
-  it.fails("a receipt that would take the total above the ordered quantity is refused, and no stock is added twice", async () => {
+  it("a receipt that would take the total above the ordered quantity is refused, and no stock is added twice", async () => {
     const purchaseId = await confirmedPurchase([{ product, quantity: 3, unitCost: 10 }]);
     expect((await remit(purchaseId, [{ product: String(product._id), quantity: 3, unitCost: 10 }])).status).toBe(201);
     const again = await remit(purchaseId, [{ product: String(product._id), quantity: 3, unitCost: 10 }]);
@@ -202,7 +199,7 @@ describe("KAN-34 entradas de stock por compra", () => {
 
   // Known defect (KAN-34): /receive with only some lines marks the purchase RECEIVED and the other
   // lines can never be received afterwards. When fixed, this test starts failing and must be turned into it().
-  it.fails("receiving only some lines through /receive keeps the purchase open for the rest", async () => {
+  it("receiving only some lines through /receive is refused and the purchase stays open", async () => {
     const other = await Product.create({ tenant: tenantId, name: `Resto ${++ip}`, price: 10, stock: 0 });
     const purchaseId = await confirmedPurchase([
       { product, quantity: 5, unitCost: 10 },
@@ -212,9 +209,11 @@ describe("KAN-34 entradas de stock por compra", () => {
       .post(`/api/purchases/${purchaseId}/receive`)
       .set("Authorization", `Bearer ${token}`)
       .send({ items: [{ product: String(product._id), quantity: 5, unitCost: 10 }] });
-    expect(res.status).toBe(200);
-    // Read the database, not the response: the response is built outside the transaction and can be stale.
+    expect(res.status).toBe(409);
+    expect(res.body.error?.code ?? res.body.code).toBe("RECEIVE_INCOMPLETE");
+    // Read the database: nothing was received and the purchase is still open.
     const stored = await Purchase.findById(purchaseId).lean();
-    expect(stored.status).not.toBe("RECEIVED");
+    expect(stored.status).toBe("CONFIRMED");
+    expect(await centralStock(product)).toBe(0);
   });
 });

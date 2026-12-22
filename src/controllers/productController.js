@@ -441,13 +441,16 @@ exports.getProducts = async (req, res) => {
 const hidesCost = (req) => req.user?.role === "sucursal";
 
 // A sucursal sells from its own place, so its stock is the place stock, not the tenant total.
+// A sucursal without a place holds no stock, so it sees zero rather than the tenant total.
 const withPlaceStock = async (req, products) => {
-  if (req.user?.role !== "sucursal" || !req.user?.location) return products;
-  const rows = await LocationStock.find({
-    tenant: req.user.tenant,
-    location: req.user.location,
-    product: { $in: products.map((p) => p._id) },
-  }).lean();
+  if (req.user?.role !== "sucursal") return products;
+  const rows = req.user.location
+    ? await LocationStock.find({
+        tenant: req.user.tenant,
+        location: req.user.location,
+        product: { $in: products.map((p) => p._id) },
+      }).lean()
+    : [];
   const stockByProduct = new Map(rows.map((row) => [String(row.product), row.stock]));
   return products.map((product) => {
     const data = typeof product.toObject === "function" ? product.toObject() : { ...product };

@@ -6,6 +6,7 @@ const Receipt = require("../models/receipt.model");
 const { Product } = require("../models/product.model");
 const StockMovement = require("../models/stockMovement.model");
 const { receiveStock } = require("../services/costingService");
+const { receivedByProduct } = require("../services/purchaseReceived");
 const { placeInCentralDeposit } = require("../services/stockLocationService");
 const { sendError, handleServerError } = require("../utils/http");
 
@@ -360,6 +361,20 @@ exports.receivePurchase = async (req, res) => {
         purchase.receiptIds.push(receipt[0]._id);
       }
 
+      // /receive closes the purchase only when every line is received in full. Partial receptions go
+      // through /receipts, which keeps the purchase open for the rest.
+      const received = await receivedByProduct(tenantId, purchase._id, session);
+      const orderedByProduct = new Map();
+      for (const item of purchase.items) {
+        const key = String(item.product?._id || item.product);
+        orderedByProduct.set(key, (orderedByProduct.get(key) || 0) + Number(item.quantity));
+      }
+      for (const [key, ordered] of orderedByProduct) {
+        const got = received.get(key) || 0;
+        if (got > ordered) throw new Error("RECEIVED_EXCEEDS_ORDERED");
+        if (got < ordered) throw new Error("RECEIVE_INCOMPLETE");
+      }
+
       purchase.status = "RECEIVED";
       purchase.receivedAt = new Date();
       await purchase.save({ session });
@@ -376,6 +391,20 @@ exports.receivePurchase = async (req, res) => {
     }
     if (error.message === "PRODUCT_NOT_FOUND") {
       return sendError(res, { status: 404, code: "PRODUCT_NOT_FOUND", message: "Producto no encontrado." });
+    }
+    if (error.message === "RECEIVE_INCOMPLETE") {
+      return sendError(res, {
+        status: 409,
+        code: "RECEIVE_INCOMPLETE",
+        message: "La recepción no cubre toda la compra. Para recepciones parciales usá los remitos.",
+      });
+    }
+    if (error.message === "RECEIVED_EXCEEDS_ORDERED") {
+      return sendError(res, {
+        status: 409,
+        code: "RECEIVED_EXCEEDS_ORDERED",
+        message: "La cantidad recibida supera lo pedido en la orden de compra.",
+      });
     }
     return handleServerError(res, error, "Error al recibir la compra");
   } finally {

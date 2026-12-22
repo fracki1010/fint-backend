@@ -3,6 +3,7 @@ const Receipt = require("../models/receipt.model");
 const Purchase = require("../models/purchase.model");
 const { receiveStock } = require("../services/costingService");
 const { placeInCentralDeposit } = require("../services/stockLocationService");
+const { receivedByProduct } = require("../services/purchaseReceived");
 const { sendError, handleServerError } = require("../utils/http");
 
 // Crear un remito para una orden de compra
@@ -48,6 +49,9 @@ exports.createReceipt = async (req, res) => {
         });
       }
 
+      // Quantity already received in earlier receipts: the total can never pass what was ordered
+      const received = await receivedByProduct(tenantId, purchaseId, session);
+
       // Validate items and process stock
       const receiptItems = [];
       for (const item of items) {
@@ -71,6 +75,12 @@ exports.createReceipt = async (req, res) => {
         if (realQty <= 0) {
           throw new Error(`INVALID_REAL_QUANTITY: ${productKey}`);
         }
+
+        const alreadyReceived = received.get(productKey) || 0;
+        if (alreadyReceived + realQty > ordered.quantity) {
+          throw new Error(`RECEIVED_EXCEEDS_ORDERED: ${productKey}`);
+        }
+        received.set(productKey, alreadyReceived + realQty);
 
         const difference = Math.round((remittedQty - realQty) * 1000) / 1000;
         const lineTotal = Math.round(realQty * Number(item.unitCost) * 100) / 100;
@@ -158,6 +168,13 @@ exports.createReceipt = async (req, res) => {
         status: 400,
         code: "ITEM_NOT_IN_PURCHASE",
         message: "Uno de los items no pertenece a la orden de compra.",
+      });
+    }
+    if (error.message?.startsWith("RECEIVED_EXCEEDS_ORDERED")) {
+      return sendError(res, {
+        status: 409,
+        code: "RECEIVED_EXCEEDS_ORDERED",
+        message: "La cantidad recibida supera lo pedido en la orden de compra.",
       });
     }
     if (error.message?.startsWith("REMIT_EXCEEDS_ORDERED")) {

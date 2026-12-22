@@ -1,7 +1,6 @@
 /**
  * @fileoverview KAN-38: with several sucursales, each sale takes stock only from the place it is made
  * from, the stock a sucursal sees is its own place, and a sale never falls back to another place.
- * Known gap is it.fails: a sucursal user without a place sees the tenant total stock.
  */
 
 const mongoose = require("mongoose");
@@ -201,9 +200,7 @@ describe("KAN-38 ventas con varias sucursales", () => {
     expect(await stockAt(placeX)).toBe(5);
   });
 
-  // Known gap (KAN-38): a sucursal user without a place gets the tenant total from the product list.
-  // Expected by the checklist: it sees no place stock at all.
-  it.fails("a sucursal without a place does not see the tenant total stock", async () => {
+  it("a sucursal without a place does not see the tenant total stock", async () => {
     const orphan = await User.create({ tenant: tenantId, fullName: "Sin lugar lista", email: "sin-lugar-lista-kan38@test.local", passwordHash: "not-used", role: "sucursal", location: null });
     const token = jwt.sign({ userId: orphan._id.toString() }, process.env.JWT_SECRET, { expiresIn: "1h" });
     const res = await request(app)
