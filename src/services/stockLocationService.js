@@ -4,10 +4,16 @@ const LocationStock = require("../models/locationStock.model");
 const { Product } = require("../models/product.model");
 const StockMovement = require("../models/stockMovement.model");
 
+const IdempotencyKey = require("../models/idempotencyKey.model");
+
+const TRANSFER_IDEMPOTENCY_SCOPE = "location-transfer:create";
+
 // Moves stock between places: deposit -> sucursal, sucursal -> deposit, or sucursal -> sucursal.
-// The tenant total (Product.stock) does not change: stock only moves between places. Both writes
-// and the movement share one transaction. Transfers never touch orders or payments.
-const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId, quantity, reason = "Transferencia" }) => {
+// The tenant total (Product.stock) does not change: stock only moves between places. The decrement,
+// the increment, both movements (OUT at the origin, IN at the destination) and the idempotency key
+// share one transaction, so a failed step leaves nothing behind. A repeated idempotencyKey replays
+// the first transfer instead of moving stock again. Transfers never touch orders or payments.
+const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId, quantity, reason = "Transferencia", idempotencyKey = null }) => {
   const qty = Number(quantity);
   if (!Number.isFinite(qty) || qty <= 0) {
     throw Object.assign(new Error("La cantidad a transferir debe ser mayor a cero."), { code: "INVALID_QUANTITY" });
@@ -37,6 +43,29 @@ const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId
   try {
     let result;
     await session.withTransaction(async () => {
+      if (idempotencyKey) {
+        const existing = await IdempotencyKey.findOne({
+          tenant: tenantId,
+          scope: TRANSFER_IDEMPOTENCY_SCOPE,
+          key: idempotencyKey,
+        }).session(session).lean();
+        if (existing) {
+          const first = await StockMovement.findOne({
+            tenant: tenantId,
+            transferId: existing.resourceId,
+            transferRole: "OUT",
+          }).session(session).lean();
+          result = {
+            replayed: true,
+            transferId: String(existing.resourceId),
+            quantity: first?.quantity ?? null,
+            from: { location: from.name },
+            to: { location: to.name },
+          };
+          return;
+        }
+      }
+
       const product = await Product.findOne({ _id: productId, tenant: tenantId }).session(session);
       if (!product) {
         throw Object.assign(new Error("Producto no encontrado."), { code: "PRODUCT_NOT_FOUND" });
@@ -66,31 +95,56 @@ const transferStock = async ({ tenantId, fromLocationId, toLocationId, productId
         { new: true, upsert: true, session, setDefaultsOnInsert: true },
       );
 
+      const transferId = new mongoose.Types.ObjectId();
+      const base = {
+        tenant: tenantId,
+        product: product._id,
+        type: "TRANSFERENCIA",
+        quantity: qty,
+        stockBefore: product.stock,
+        stockAfter: product.stock,
+        fromLocation: from._id,
+        toLocation: to._id,
+        transferId,
+        reason,
+        source: "Dashboard",
+      };
       await StockMovement.create(
         [
-          {
-            tenant: tenantId,
-            product: product._id,
-            type: "TRANSFERENCIA",
-            quantity: qty,
-            stockBefore: product.stock,
-            stockAfter: product.stock,
-            fromLocation: from._id,
-            toLocation: to._id,
-            reason,
-            source: "Dashboard",
-          },
+          { ...base, transferRole: "OUT" },
+          { ...base, transferRole: "IN" },
         ],
-        { session },
+        { session, ordered: true },
       );
 
+      if (idempotencyKey) {
+        await IdempotencyKey.create(
+          [
+            {
+              tenant: tenantId,
+              scope: TRANSFER_IDEMPOTENCY_SCOPE,
+              key: idempotencyKey,
+              resourceType: "location_transfer",
+              resourceId: transferId,
+            },
+          ],
+          { session },
+        );
+      }
+
       result = {
+        transferId: String(transferId),
         product: product.name,
         from: { location: from.name, stock: source.stock },
         to: { location: to.name, stock: target.stock },
       };
     });
     return result;
+  } catch (error) {
+    if (idempotencyKey && error?.code === 11000) {
+      throw Object.assign(new Error("Una transferencia con esta clave ya está en curso."), { code: "IDEMPOTENCY_CONFLICT" });
+    }
+    throw error;
   } finally {
     await session.endSession();
   }

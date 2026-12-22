@@ -1,8 +1,8 @@
 /**
  * @fileoverview KAN-37: a transfer between places moves stock exactly: what leaves the origin arrives
- * at the destination, nothing is duplicated or lost, and the product total never changes. Known gaps
- * are it.fails: transfers have no Idempotency-Key, and each transfer records one TRANSFERENCIA
- * movement instead of one movement per side.
+ * at the destination, nothing is duplicated or lost, and the product total never changes. Each transfer
+ * writes two movements (OUT at the origin, IN at the destination) sharing a transferId, and a repeated
+ * Idempotency-Key replays the first transfer instead of moving stock again.
  */
 
 const mongoose = require("mongoose");
@@ -199,29 +199,29 @@ describe("KAN-37 transferencias entre lugares: fidelidad", () => {
     expect(await totalOf()).toBe(20);
   });
 
-  it("each transfer records a TRANSFERENCIA movement with its origin and destination", async () => {
+  it("each transfer records one OUT movement at the origin and one IN movement at the destination, sharing a transferId", async () => {
     await transfer(central._id, branchA._id, 3).expect(201);
     const moves = await StockMovement.find({ tenant: tenantId, product: product._id, type: "TRANSFERENCIA" }).lean();
-    expect(moves).toHaveLength(1);
-    expect(String(moves[0].fromLocation)).toBe(String(central._id));
-    expect(String(moves[0].toLocation)).toBe(String(branchA._id));
-    expect(moves[0].quantity).toBe(3);
-  });
-
-  // Known gap (KAN-37): the checklist asks for one outgoing and one incoming movement that share an id.
-  // Today a transfer records a single TRANSFERENCIA movement. Decide the model before fixing.
-  it.fails("each transfer records one outgoing and one incoming movement that share the same id", async () => {
-    await transfer(central._id, branchA._id, 3).expect(201);
-    const moves = await StockMovement.find({ tenant: tenantId, product: product._id }).lean();
     expect(moves).toHaveLength(2);
+    const out = moves.find((m) => m.transferRole === "OUT");
+    const incoming = moves.find((m) => m.transferRole === "IN");
+    expect(out && incoming).toBeTruthy();
+    expect(String(out.transferId)).toBe(String(incoming.transferId));
+    expect(out.quantity).toBe(3);
+    expect(incoming.quantity).toBe(3);
+    expect(String(out.fromLocation)).toBe(String(central._id));
+    expect(String(incoming.toLocation)).toBe(String(branchA._id));
   });
 
-  // Known gap (KAN-37): transfers ignore Idempotency-Key, so a retried request moves stock twice.
-  it.fails("the same Idempotency-Key sent twice moves the stock once", async () => {
+  it("the same Idempotency-Key sent twice moves the stock once and the replay is marked", async () => {
     const headers = { "Idempotency-Key": `kan37-${ip}` };
     await transfer(central._id, branchA._id, 4, { headers }).expect(201);
-    await transfer(central._id, branchA._id, 4, { headers });
+    const replay = await transfer(central._id, branchA._id, 4, { headers });
+    expect(replay.status).toBe(200);
+    expect(replay.headers["idempotent-replayed"]).toBe("true");
     expect(await placeStock(branchA)).toBe(4);
+    expect(await placeStock(central)).toBe(16);
     expect(await sumAllPlaces()).toBe(20);
+    expect(await StockMovement.countDocuments({ tenant: tenantId, product: product._id, type: "TRANSFERENCIA" })).toBe(2);
   });
 });

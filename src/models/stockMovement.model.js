@@ -21,6 +21,10 @@ const stockMovementSchema = new mongoose.Schema(
     // Only for TRANSFERENCIA: where the stock left from and where it arrived.
     fromLocation: { type: mongoose.Schema.Types.ObjectId, ref: "Location", default: null },
     toLocation: { type: mongoose.Schema.Types.ObjectId, ref: "Location", default: null },
+    // Only for TRANSFERENCIA: one transfer writes two movements (OUT at the origin, IN at the
+    // destination) that share the same transferId.
+    transferId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    transferRole: { type: String, enum: ["OUT", "IN", null], default: null },
     quantity: { type: Number, required: true }, // Siempre positivo; el type define si suma o resta
     stockBefore: { type: Number, required: true },
     stockAfter: { type: Number, required: true },
@@ -50,6 +54,7 @@ const stockMovementSchema = new mongoose.Schema(
 stockMovementSchema.index({ tenant: 1, createdAt: -1 });
 stockMovementSchema.index({ tenant: 1, product: 1, createdAt: -1 });
 stockMovementSchema.index({ tenant: 1, type: 1, createdAt: -1 });
+stockMovementSchema.index({ tenant: 1, transferId: 1 });
 stockMovementSchema.index({ tenant: 1, product: 1, type: 1, createdAt: -1 });
 
 module.exports = mongoose.model("StockMovement", stockMovementSchema);

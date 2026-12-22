@@ -173,6 +173,13 @@ exports.loadStock = async (req, res) => {
   }
 };
 
+const getIdempotencyKey = (req) => {
+  const raw = req.headers?.["idempotency-key"];
+  if (!raw || typeof raw !== "string") return null;
+  const key = raw.trim();
+  return key ? key : null;
+};
+
 exports.transfer = async (req, res) => {
   try {
     const result = await transferStock({
@@ -181,9 +188,17 @@ exports.transfer = async (req, res) => {
       toLocationId: req.body.toLocationId,
       productId: req.body.productId,
       quantity: req.body.quantity,
+      idempotencyKey: getIdempotencyKey(req),
     });
+    if (result.replayed) {
+      res.setHeader("Idempotent-Replayed", "true");
+      return res.status(200).json(result);
+    }
     return res.status(201).json(result);
   } catch (error) {
+    if (error.code === "IDEMPOTENCY_CONFLICT") {
+      return sendError(res, { status: 409, code: error.code, message: error.message });
+    }
     if (TRANSFER_ERROR_CODES.has(error.code)) {
       return sendError(res, { status: 400, code: error.code, message: error.message });
     }
