@@ -59,7 +59,7 @@ const remove = (id) =>
     .set("X-Forwarded-For", `10.10.0.${++ip}`);
 
 describe("deactivating a product zeroes its stock", () => {
-  it("clears the total and every place, and records the units as a SALIDA", async () => {
+  it("clears the total and every place, and records the units as SALIDAs per place", async () => {
     const central = await Location.create({ tenant: tenantId, name: "CENTRAL", kind: "deposito" });
     const branch = await Location.create({ tenant: tenantId, name: "AVEIRO", kind: "sucursal" });
     const product = await Product.create({ tenant: tenantId, name: "Baja con stock", price: 10, stock: 12 });
@@ -74,10 +74,11 @@ describe("deactivating a product zeroes its stock", () => {
     expect(updated.stock).toBe(0);
     const rows = await LocationStock.find({ product: product._id }).lean();
     expect(rows.every((row) => row.stock === 0)).toBe(true);
-    const loss = await StockMovement.findOne({ product: product._id, type: "SALIDA" }).lean();
-    expect(loss.quantity).toBe(12);
-    expect(loss.stockBefore).toBe(12);
-    expect(loss.stockAfter).toBe(0);
+    const losses = await StockMovement.find({ product: product._id, type: "SALIDA" }).lean();
+    expect(losses.reduce((sum, m) => sum + m.quantity, 0)).toBe(12);
+    expect(losses.map((m) => String(m.fromLocation)).sort()).toEqual(
+      [String(central._id), String(branch._id)].sort(),
+    );
   });
 
   it("lists only the deactivated products with ?status=inactive", async () => {

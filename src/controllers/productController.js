@@ -748,6 +748,38 @@ exports.updateProduct = async (req, res) => {
   }
 };
 
+// Moves a product's stock to newStock and records the difference in the same transaction: AJUSTE when it
+// goes up, SALIDA when it goes down. The central deposit moves with it, so the place totals keep matching.
+const applyStockChange = async ({ tenantId, product, newStock, reason }) => {
+  const delta = newStock - product.stock;
+  if (delta === 0) return;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await Product.updateOne({ _id: product._id, tenant: tenantId }, { $set: { stock: newStock } }, { session });
+      const centralDepositId = await ensureCentralDeposit(tenantId);
+      await adjustLocationStock({ tenantId, locationId: centralDepositId, productId: product._id, delta, session });
+      await StockMovement.create(
+        [
+          {
+            tenant: tenantId,
+            product: product._id,
+            type: delta > 0 ? "AJUSTE" : "SALIDA",
+            quantity: Math.abs(delta),
+            stockBefore: product.stock,
+            stockAfter: newStock,
+            reason,
+            source: "Sistema",
+          },
+        ],
+        { session, ordered: true },
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+};
+
 // Eliminar un producto. A deactivated product holds no stock: its total and every place row go to zero,
 // and the units it had are recorded as a SALIDA so the loss stays traceable.
 exports.deleteProduct = async (req, res) => {
@@ -772,28 +804,52 @@ exports.deleteProduct = async (req, res) => {
       });
     }
 
+    // One SALIDA per place that held stock, so each place's history adds up to what it lost.
+    const rows = await LocationStock.find({ tenant: tenantId, product: before._id, stock: { $gt: 0 } })
+      .session(session)
+      .lean();
+    const places = await Location.find({ _id: { $in: rows.map((row) => row.location) } })
+      .select("name")
+      .session(session)
+      .lean();
+    const nameOf = new Map(places.map((place) => [String(place._id), place.name]));
+    let running = before.stock;
+    const losses = [];
+    for (const row of rows) {
+      losses.push({
+        tenant: tenantId,
+        product: before._id,
+        type: "SALIDA",
+        quantity: row.stock,
+        stockBefore: running,
+        stockAfter: running - row.stock,
+        fromLocation: row.location,
+        reason: `Producto desactivado: stock dado de baja en ${nameOf.get(String(row.location)) || "lugar"}`,
+        source: "Dashboard",
+      });
+      running -= row.stock;
+    }
+    // Stock the places did not account for (should not happen) is still recorded as one exit.
+    if (running > 0) {
+      losses.push({
+        tenant: tenantId,
+        product: before._id,
+        type: "SALIDA",
+        quantity: running,
+        stockBefore: running,
+        stockAfter: 0,
+        reason: "Producto desactivado: stock sin lugar dado de baja",
+        source: "Dashboard",
+      });
+    }
+    if (losses.length > 0) {
+      await StockMovement.create(losses, { session, ordered: true });
+    }
     await LocationStock.updateMany(
       { tenant: tenantId, product: before._id, stock: { $ne: 0 } },
       { $set: { stock: 0 } },
       { session },
     );
-    if (before.stock > 0) {
-      await StockMovement.create(
-        [
-          {
-            tenant: tenantId,
-            product: before._id,
-            type: "SALIDA",
-            quantity: before.stock,
-            stockBefore: before.stock,
-            stockAfter: 0,
-            reason: "Producto desactivado: stock dado de baja",
-            source: "Dashboard",
-          },
-        ],
-        { session },
-      );
-    }
 
     await session.commitTransaction();
     session.endSession();
@@ -908,7 +964,6 @@ exports.importProducts = async (req, res) => {
           const updateFields = {};
           if (payload.price) updateFields.price = payload.price;
           if (payload.costPrice) updateFields.costPrice = payload.costPrice;
-          if (payload.stock !== undefined) updateFields.stock = payload.stock;
           if (payload.minStock) updateFields.minStock = payload.minStock;
           if (payload.category) updateFields.category = payload.category;
           if (payload.description) updateFields.description = payload.description;
@@ -953,19 +1008,26 @@ exports.importProducts = async (req, res) => {
           }
 
           await Product.updateOne({ _id: existing._id }, { $set: updateFields });
-          const addedStock = (updateFields.stock ?? existing.stock) - existing.stock;
-          if (addedStock > 0) {
-            const centralDepositId = await ensureCentralDeposit(tenantId);
-            await adjustLocationStock({ tenantId, locationId: centralDepositId, productId: existing._id, delta: addedStock });
+          if (payload.stock !== undefined) {
+            await applyStockChange({
+              tenantId,
+              product: existing,
+              newStock: payload.stock,
+              reason: "Importación CSV: ajuste de stock",
+            });
           }
           results.updated++;
         } else {
           // Create new product
-          const newProduct = new Product(payload);
+          const newProduct = new Product({ ...payload, stock: 0 });
           await newProduct.save();
-          if (newProduct.stock > 0) {
-            const centralDepositId = await ensureCentralDeposit(tenantId);
-            await adjustLocationStock({ tenantId, locationId: centralDepositId, productId: newProduct._id, delta: newProduct.stock });
+          if (payload.stock > 0) {
+            await applyStockChange({
+              tenantId,
+              product: newProduct,
+              newStock: payload.stock,
+              reason: "Importación CSV: stock inicial",
+            });
           }
           results.created++;
         }
