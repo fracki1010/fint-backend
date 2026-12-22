@@ -1,9 +1,8 @@
 /**
  * @fileoverview KAN-36: producing a recipe (BOM) consumes every ingredient exactly once per batch,
  * adds the finished product's yield, and writes one audit trail. A refused production changes nothing.
- * Known defects are it.fails: the shortage check does not add up the lines that use the same product
- * (stock can go negative), and production moves stock only in the product total, never in the central
- * deposit or the movement history.
+ * Production adds the lines that share a product before the shortage check, moves stock through the
+ * central deposit (ingredients out, finished units in) and records an ENTRADA for the finished product.
  */
 
 const mongoose = require("mongoose");
@@ -194,11 +193,7 @@ describe("KAN-36 producción de recetas", () => {
     expect(await totalOf(flour)).toBe(15);
   });
 
-  // Known defect (KAN-36): the shortage check compares each line with the stock alone, not with the
-  // sum of the lines that use the same product. Stock 4 with 3 + 2 needed passes both checks and
-  // drives the stock to -1. Expected: refused with INSUFFICIENT_STOCK, nothing consumed.
-  // When fixed this starts failing: turn it into it().
-  it.fails("a repeated ingredient whose total exceeds the stock is refused, not taken below zero", async () => {
+  it("a repeated ingredient whose total exceeds the stock is refused, not taken below zero", async () => {
     await Product.updateOne({ _id: flour._id }, { stock: 4 });
     const bom = await makeBom([
       { product: flour._id, quantity: 3 },
@@ -209,18 +204,14 @@ describe("KAN-36 producción de recetas", () => {
     expect(await totalOf(flour)).toBe(4);
   });
 
-  // Known defect (KAN-36): production moves stock only in the product total. The finished units
-  // never reach the central deposit, so a place count will not match the total afterwards.
-  it.fails("the finished units enter the central deposit as well as the product total", async () => {
+  it("the finished units enter the central deposit as well as the product total", async () => {
     const bom = await makeBom([{ product: flour._id, quantity: 1 }]);
     await produce(bom._id, { quantity: 1 });
     const placeStock = (await LocationStock.findOne({ tenant: tenantId, location: central._id, product: bread._id }).lean())?.stock ?? 0;
     expect(placeStock).toBe(10);
   });
 
-  // Known defect (KAN-36): the finished units are added with $inc and no StockMovement, so the
-  // history of the finished product has no entry for the production. Expected: one ENTRADA.
-  it.fails("the finished units leave one ENTRADA movement in the product history", async () => {
+  it("the finished units leave one ENTRADA movement in the product history", async () => {
     const bom = await makeBom([{ product: flour._id, quantity: 1 }]);
     await produce(bom._id, { quantity: 1 });
     const moves = await StockMovement.find({ tenant: tenantId, product: bread._id, type: "ENTRADA" }).lean();

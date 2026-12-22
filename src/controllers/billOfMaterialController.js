@@ -6,6 +6,7 @@ const { Product } = require("../models/product.model");
 const StockMovement = require("../models/stockMovement.model");
 const { sendError, handleServerError } = require("../utils/http");
 const { notifyLowStock } = require("../utils/stockAlerts");
+const { ensureCentralDeposit, adjustLocationStock } = require("../services/stockLocationService");
 
 const POPULATE_BOM = [
   { path: "product", select: "name sku unitOfMeasure presentations" },
@@ -219,21 +220,28 @@ exports.produceBillOfMaterial = async (req, res) => {
         throw new Error("BOM_NOT_FOUND");
       }
 
-      // Check stock availability for all ingredients
-      const shortages = [];
+      // Check stock availability per product: lines that share a product add up to one need
+      const neededByProduct = new Map();
       for (const ing of bom.ingredients) {
-        const needed = ing.quantity * batches;
+        if (!ing.product) continue;
+        const key = String(ing.product._id);
+        neededByProduct.set(key, (neededByProduct.get(key) || 0) + ing.quantity * batches);
+      }
 
-        if (ing.product) {
-          // Product-based ingredient
-          if (ing.product.stock < needed) {
-            shortages.push({
-              supplyName: ing.product.name || "Producto desconocido",
-              needed,
-              available: ing.product.stock,
-              unit: ing.product.unitOfMeasure || "",
-            });
-          }
+      const shortages = [];
+      const reported = new Set();
+      for (const ing of bom.ingredients) {
+        if (!ing.product) continue;
+        const key = String(ing.product._id);
+        const needed = neededByProduct.get(key);
+        if (ing.product.stock < needed && !reported.has(key)) {
+          reported.add(key);
+          shortages.push({
+            supplyName: ing.product.name || "Producto desconocido",
+            needed,
+            available: ing.product.stock,
+            unit: ing.product.unitOfMeasure || "",
+          });
         }
       }
 
@@ -247,58 +255,77 @@ exports.produceBillOfMaterial = async (req, res) => {
         throw new Error("INSUFFICIENT_STOCK");
       }
 
-      // Deduct stock and create movements
+      const unitsProduced = bom.yieldQuantity * batches;
+      // Stock moves through the central deposit, so the place totals keep matching the product total
+      // (the same rule as manual ENTRADA/SALIDA movements).
+      const centralDepositId = await ensureCentralDeposit(tenantId);
+
+      // Deduct each ingredient: product total, central deposit and one SALIDA movement per line.
+      // shortcut: ingredient presentationId is ignored, quantities are taken in the product's unit;
+      // upgrade when presentations carry a unit ratio.
       for (const ing of bom.ingredients) {
+        if (!ing.product) continue;
         const needed = ing.quantity * batches;
 
-        if (ing.product) {
-          // ── Product ingredient flow ──
-          const product = ing.product;
-          const stockBefore = product.stock;
-          const stockAfter = stockBefore - needed;
+        // Re-fetch within the session: a product repeated in several lines sees the earlier deduction
+        const productDoc = await Product.findOne({ _id: ing.product._id, tenant: tenantId }).session(session);
+        if (!productDoc) throw new Error("PRODUCT_NOT_FOUND");
 
-          product.stock = stockAfter;
-          // product is already populated, but we need the actual doc for save
-          // Re-fetch within session to ensure transactional safety
-          const productDoc = await Product.findOne({ _id: product._id, tenant: tenantId })
-            .session(session);
-          if (!productDoc) throw new Error("PRODUCT_NOT_FOUND");
+        const stockBefore = productDoc.stock;
+        const stockAfter = stockBefore - needed;
+        productDoc.stock = stockAfter;
+        await productDoc.save({ session });
 
-          productDoc.stock = stockAfter;
-          await productDoc.save({ session });
-
-          // Collect products that dropped below minimum
-          if (product.minStock > 0 && stockAfter <= product.minStock) {
-            lowStockAlerts.push({
-              _id: product._id,
-              name: product.name,
-              unit: product.unitOfMeasure || "",
-              currentStock: stockAfter,
-              minStock: product.minStock,
-            });
-          }
-
-          await StockMovement.create(
-            [
-              {
-                tenant: tenantId,
-                product: product._id,
-                type: "SALIDA",
-                quantity: needed,
-                stockBefore,
-                stockAfter,
-                reason: `Producción: ${bom.name}${notes ? ` — ${notes}` : ""}`,
-                source: "Sistema",
-              },
-            ],
-            { session },
-          );
+        try {
+          await adjustLocationStock({
+            tenantId,
+            locationId: centralDepositId,
+            productId: productDoc._id,
+            delta: -needed,
+            session,
+          });
+        } catch (error) {
+          if (error.code !== "INSUFFICIENT_LOCATION_STOCK") throw error;
+          businessError = {
+            status: 422,
+            code: "INSUFFICIENT_STOCK",
+            message: "Stock insuficiente en el depósito central para producir",
+            details: {
+              shortages: [{ supplyName: productDoc.name || "Producto desconocido", needed, unit: productDoc.unitOfMeasure || "" }],
+            },
+          };
+          throw error;
         }
+
+        if (productDoc.minStock > 0 && stockAfter <= productDoc.minStock) {
+          lowStockAlerts.push({
+            _id: productDoc._id,
+            name: productDoc.name,
+            unit: productDoc.unitOfMeasure || "",
+            currentStock: stockAfter,
+            minStock: productDoc.minStock,
+          });
+        }
+
+        await StockMovement.create(
+          [
+            {
+              tenant: tenantId,
+              product: productDoc._id,
+              type: "SALIDA",
+              quantity: needed,
+              stockBefore,
+              stockAfter,
+              reason: `Producción: ${bom.name}${notes ? ` — ${notes}` : ""}`,
+              source: "Sistema",
+            },
+          ],
+          { session },
+        );
       }
 
-      // If linked to a product, increase its stock and update costPrice
+      // If linked to a product: add the yield to its total, the central deposit and the history
       if (bom.product) {
-        const unitsProduced = bom.yieldQuantity * batches;
         const totalIngredientCost = bom.ingredients.reduce((sum, ing) => {
           const cost = ing.product?.costPrice ?? 0;
           return sum + ing.quantity * cost;
@@ -308,14 +335,38 @@ exports.produceBillOfMaterial = async (req, res) => {
         const updatePayload = { $inc: { stock: unitsProduced } };
         if (costPerUnit > 0) updatePayload.$set = { costPrice: costPerUnit };
 
-        await Product.findOneAndUpdate(
+        // returnDocument: "before" returns the stock before the yield, for the movement's before/after
+        const finished = await Product.findOneAndUpdate(
           { _id: bom.product, tenant: tenantId },
           updatePayload,
+          { session, returnDocument: "before" },
+        );
+        if (!finished) throw new Error("PRODUCT_NOT_FOUND");
+
+        await adjustLocationStock({
+          tenantId,
+          locationId: centralDepositId,
+          productId: finished._id,
+          delta: unitsProduced,
+          session,
+        });
+
+        await StockMovement.create(
+          [
+            {
+              tenant: tenantId,
+              product: finished._id,
+              type: "ENTRADA",
+              quantity: unitsProduced,
+              stockBefore: finished.stock,
+              stockAfter: finished.stock + unitsProduced,
+              reason: `Producción: ${bom.name}${notes ? ` — ${notes}` : ""}`,
+              source: "Sistema",
+            },
+          ],
           { session },
         );
       }
-
-      const unitsProduced = bom.yieldQuantity * batches;
 
       await ProductionLog.create(
         [
