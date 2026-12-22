@@ -877,6 +877,15 @@ exports.deleteProduct = async (req, res) => {
 };
 
 // Importar productos desde array (procesado desde XLSX en frontend)
+// A blank or missing stock cell means "leave the stock alone" (undefined); a number is applied as written;
+// anything else is NaN and the row is rejected, instead of silently becoming 0.
+const parseStockCell = (value) => {
+  const text = value?.toString().trim();
+  if (!text) return undefined;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : NaN;
+};
+
 exports.importProducts = async (req, res) => {
   try {
     const tenantId = req.user?.tenant;
@@ -913,7 +922,7 @@ exports.importProducts = async (req, res) => {
           description: row.descripcion?.toString().trim(),
           price: parseFloat(row.precio_base) || 0,
           costPrice: parseFloat(row.precio_costo) || undefined,
-          stock: parseFloat(row.stock_actual) || 0,
+          stock: parseStockCell(row.stock_actual),
           minStock: parseFloat(row.stock_minimo) || 0,
           category: row.categoria?.toString().trim(),
           unitOfMeasure: row.unidad_medida?.toString().trim() || "unidad",
@@ -939,6 +948,11 @@ exports.importProducts = async (req, res) => {
             sku: row.presentacion_sku?.toString().trim().toUpperCase(),
           };
           payload.presentations = [pres];
+        }
+
+        if (Number.isNaN(payload.stock)) {
+          results.errors.push({ row: i + 1, message: "stock_actual debe ser un número" });
+          continue;
         }
 
         // Clean undefined keys

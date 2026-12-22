@@ -193,3 +193,64 @@ describe("KAN-39 baja de producto", () => {
     expect(await netMovements(t, old)).toBe(0);
   });
 });
+
+describe("KAN-39 celdas de stock_actual vacías o inválidas", () => {
+  let t;
+  beforeAll(async () => {
+    t = await makeTenant("KAN39 Celdas", { complements: ["multi_location"] });
+  });
+
+  it("a missing stock_actual column leaves the stock and its movements untouched", async () => {
+    const product = await seedProduct(t, `Sin columna ${++ip}`, 10);
+    const before = await StockMovement.countDocuments({ tenant: t.tenantId, product: product._id });
+    const res = await importRows(t, [{ name: product.name, precio_base: "99" }]);
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(1);
+    const stored = await Product.findById(product._id).lean();
+    expect(stored.stock).toBe(10);
+    expect(stored.price).toBe(99);
+    expect(await StockMovement.countDocuments({ tenant: t.tenantId, product: product._id })).toBe(before);
+    expect(await centralStock(t, product)).toBe(10);
+  });
+
+  it("a blank stock_actual cell leaves the stock untouched", async () => {
+    const product = await seedProduct(t, `Celda vacía ${++ip}`, 10);
+    const before = await StockMovement.countDocuments({ tenant: t.tenantId, product: product._id });
+    const res = await importRows(t, [{ name: product.name, stock_actual: "   " }]);
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(1);
+    expect((await Product.findById(product._id).lean()).stock).toBe(10);
+    expect(await StockMovement.countDocuments({ tenant: t.tenantId, product: product._id })).toBe(before);
+  });
+
+  it("an explicit 0 lowers the stock to zero with a SALIDA for the whole amount", async () => {
+    const product = await seedProduct(t, `Cero explícito ${++ip}`, 10);
+    const res = await importRows(t, [{ name: product.name, stock_actual: "0" }]);
+    expect(res.status).toBe(200);
+    expect((await Product.findById(product._id).lean()).stock).toBe(0);
+    const move = await StockMovement.findOne({ tenant: t.tenantId, product: product._id, type: "SALIDA" }).lean();
+    expect(move.quantity).toBe(10);
+    expect(await centralStock(t, product)).toBe(0);
+  });
+
+  it("a non-numeric stock_actual rejects that row and changes nothing", async () => {
+    const product = await seedProduct(t, `Texto inválido ${++ip}`, 10);
+    const before = await StockMovement.countDocuments({ tenant: t.tenantId, product: product._id });
+    const res = await importRows(t, [{ name: product.name, stock_actual: "abc" }]);
+    expect(res.status).toBe(200);
+    expect(res.body.updated).toBe(0);
+    expect(res.body.errors).toHaveLength(1);
+    expect((await Product.findById(product._id).lean()).stock).toBe(10);
+    expect(await StockMovement.countDocuments({ tenant: t.tenantId, product: product._id })).toBe(before);
+  });
+
+  it("a new product without stock_actual is created at zero with no movement", async () => {
+    const name = `Nuevo sin stock ${++ip}`;
+    const res = await importRows(t, [{ name, precio_base: "5" }]);
+    expect(res.status).toBe(200);
+    expect(res.body.created).toBe(1);
+    const fresh = await Product.findOne({ tenant: t.tenantId, name }).lean();
+    expect(fresh.stock).toBe(0);
+    expect(await StockMovement.countDocuments({ tenant: t.tenantId, product: fresh._id })).toBe(0);
+  });
+});
