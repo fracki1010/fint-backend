@@ -23,7 +23,7 @@ function requireFeature(feature) {
         return sendError(res, {
           status: 403,
           code: "FEATURE_NOT_AVAILABLE",
-          message: "Funcionalidad no disponible en tu plan actual",
+          message: "Funcionalidad no disponible en tu empresa",
         });
       }
 
@@ -57,7 +57,7 @@ function checkLimit(limitKey) {
         return sendError(res, {
           status: 403,
           code: "PLAN_LIMIT_EXCEEDED",
-          message: "Límite del plan excedido",
+          message: "Límite de la empresa excedido",
         });
       }
 

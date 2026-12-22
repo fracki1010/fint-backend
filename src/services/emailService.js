@@ -29,7 +29,7 @@ function getTransporter() {
 }
 
 function buildWelcomeEmail({ businessName, adminName, email, tempPassword, plan, complements = [], trialEndsAt }) {
-  const planLabel = "Edición estándar";
+  const planLabel = "App base";
   const complementLabels = complements.length > 0
     ? complements.map((c) => c.name || c).join(", ")
     : null;
@@ -112,7 +112,7 @@ Bienvenido a Fint Suite
 Hola ${adminName},
 Tu cuenta para ${businessName} ha sido creada exitosamente.
 
-Plan: ${planLabel}${complementLabels ? ` + ${complementLabels}` : ""}
+Incluye: ${planLabel}${complementLabels ? ` + ${complementLabels}` : ""}
 Email: ${email}
 ${tempPassword ? `Contraseña temporal: ${tempPassword}` : ""}
 ${trialDate ? `Período de prueba hasta: ${trialDate}` : ""}

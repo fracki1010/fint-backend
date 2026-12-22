@@ -80,7 +80,7 @@ exports.getTenantPlan = async (req, res) => {
       availableComplements,
     });
   } catch (error) {
-    return handleServerError(res, error, "Error al obtener plan");
+    return handleServerError(res, error, "Error al obtener la empresa");
   }
 };
 
