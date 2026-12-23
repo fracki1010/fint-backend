@@ -8,14 +8,14 @@ const COMPLEMENTS = {
   },
   team_10: {
     id: "team_10",
-    name: "Team 10",
+    name: "Equipo de hasta 10 usuarios",
     price: 4000,
     features: ["team_management"],
     limits: { maxUsers: 10 },
   },
   team_unlimited: {
     id: "team_unlimited",
-    name: "Team ∞",
+    name: "Equipo ilimitado",
     price: 8000,
     features: ["team_management"],
     limits: { maxUsers: -1 },
@@ -46,7 +46,7 @@ const COMPLEMENTS = {
   },
   api: {
     id: "api",
-    name: "API Access",
+    name: "Conexión con otros sistemas",
     price: 4000,
     features: ["api_access"],
   },

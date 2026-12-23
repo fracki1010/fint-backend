@@ -574,25 +574,25 @@ const DEFAULT_DESCRIPTIONS = {
   team_unlimited:
     "Usuarios ilimitados con roles personalizables. Para empresas grandes con equipos distribuidos.",
   financiero:
-    "Dashboard visual con KPIs de tesorería, comparación de ventas vs compras y alertas de variaciones anormales.",
+    "Panel visual con los números de caja, comparación de ventas contra compras y alertas cuando algo se sale de lo normal.",
   contabilidad:
-    "Libros IVA automáticos (ventas y compras), exportación para contador y generación de asientos contables.",
+    "Libros de IVA automáticos (ventas y compras), exportación para tu contador y registros contables.",
   bom:
-    "Definí productos compuestos por ingredientes. Cálculo automático de costos teóricos y explosión de materiales.",
+    "Armá productos a partir de sus ingredientes. Calcula el costo teórico y el consumo de materiales.",
   produccion:
-    "Registrá órdenes de producción, consumo automático de stock de ingredientes y trazabilidad de lotes.",
+    "Registrá órdenes de producción, descontá los ingredientes del stock automáticamente y seguí cada lote.",
   api:
-    "Acceso programático completo a tu tenant. Documentación interactiva Swagger e integración con otros sistemas.",
+    "Permite conectar Fint con otros programas de tu negocio. Incluye documentación para desarrolladores.",
   reportes:
     "Reportes personalizables por fecha, producto, vendedor y estado. Exportación a Excel y PDF.",
   listas_precios:
     "Hasta 5 listas de precios diferenciadas. Asignación automática por cliente (mayoristas, minoristas, etc.).",
   multi_location:
-    "Stock por depósito y por gimnasio o sucursal. Cada usuario ve solo su lugar y el dueño ve todo, con transferencias desde el depósito central.",
+    "Stock por depósito y por local o sucursal. Cada usuario ve solo su lugar y el dueño ve todo, con transferencias desde el depósito central.",
   centros_costo:
-    "Categorizá gastos por centro de costo, analizá rentabilidad por producto y visualizá distribución de costos.",
+    "Agrupá los gastos por área o actividad, mirá la rentabilidad por producto y cómo se reparten los costos.",
   conciliacion:
-    "Match automático entre movimientos bancarios y registros internos. Importación de extractos bancarios.",
+    "Compara automáticamente los movimientos de tu banco con los de la app. Podés importar el resumen del banco.",
   whatsapp:
     "Conectá un número de WhatsApp y dejá que un agente con IA sea tu nuevo asistente personal. El asistente puede consultar stock, precios, tomar pedidos y responder preguntas frecuentes 24/7 sin intervención humana.",
 };
