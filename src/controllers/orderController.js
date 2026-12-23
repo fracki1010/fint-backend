@@ -12,6 +12,7 @@ const {
 } = require("../services/notificationService");
 const voucherService = require("../services/voucherService");
 const cashClosingService = require("../services/cashClosingService");
+const { createHash } = require("crypto");
 const { HttpError, sendError, handleServerError } = require("../utils/http");
 const { findUncoveredItem, expandItemsForStock } = require("../utils/stockDemand");
 const Combo = require("../models/combo.model");
@@ -522,6 +523,23 @@ const getIdempotencyKey = (req) => {
   return key ? key : null;
 };
 
+const stableStringify = (value) => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value === undefined ? null : value);
+};
+
+const requestFingerprint = (body) => createHash("sha256").update(stableStringify(body || {})).digest("hex");
+
+const sendKeyReused = (res) =>
+  sendError(res, {
+    status: 409,
+    code: "IDEMPOTENCY_KEY_REUSED",
+    message: "La clave de idempotencia ya fue usada con otra venta",
+  });
+
 const getReplayPayload = async ({ tenantId, resourceId }) => {
   if (!resourceId) return null;
   const payload = await populateOrderWithMovements(resourceId, tenantId);
@@ -706,6 +724,9 @@ exports.createOrder = async (req, res) => {
       }).lean();
 
       if (existingKey) {
+        if (existingKey.requestHash && existingKey.requestHash !== requestFingerprint(req.body)) {
+          return sendKeyReused(res);
+        }
         const replayOrder = await getReplayPayload({
           tenantId,
           resourceId: existingKey.resourceId,
@@ -946,7 +967,7 @@ exports.createOrder = async (req, res) => {
     }
     if (idempotencyKey) {
       postSaveOps.push(
-        IdempotencyKey.create([{ tenant: tenantId, scope: IDEMPOTENCY_SCOPES.CREATE, key: idempotencyKey, resourceType: "order", resourceId: newOrder._id }], { session })
+        IdempotencyKey.create([{ tenant: tenantId, scope: IDEMPOTENCY_SCOPES.CREATE, key: idempotencyKey, resourceType: "order", resourceId: newOrder._id, requestHash: requestFingerprint(req.body) }], { session })
       );
     }
     await Promise.all(postSaveOps);
@@ -1015,6 +1036,9 @@ exports.createOrder = async (req, res) => {
       }).lean();
 
       if (existingKey) {
+        if (existingKey.requestHash && existingKey.requestHash !== requestFingerprint(req.body)) {
+          return sendKeyReused(res);
+        }
         const replayOrder = await getReplayPayload({
           tenantId,
           resourceId: existingKey.resourceId,

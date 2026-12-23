@@ -29,6 +29,11 @@ const idempotencyKeySchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    // Fingerprint of the request body that created the resource; a replay with another body is rejected.
+    requestHash: {
+      type: String,
+      default: null,
+    },
   },
   { timestamps: true },
 );
