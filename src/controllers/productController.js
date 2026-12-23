@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const { Product, UNIT_OPTIONS } = require("../models/product.model");
 const LocationStock = require("../models/locationStock.model");
 const StockMovement = require("../models/stockMovement.model");
-const { ensureCentralDeposit, adjustLocationStock } = require("../services/stockLocationService");
+const { ensureCentralDeposit, adjustLocationStock, findCentralDepositId } = require("../services/stockLocationService");
 const Location = require("../models/location.model");
 const {
   createAndDispatchNotification,
@@ -406,7 +406,7 @@ exports.getProducts = async (req, res) => {
 
     // If no page/limit params, return ALL products (for form dropdowns)
     if (req.query.page === undefined && req.query.limit === undefined) {
-      const allProducts = await withPlaceStock(req, await Product.find(filter).sort({ name: 1 }));
+      const allProducts = await withCentralStock(req, await withPlaceStock(req, await Product.find(filter).sort({ name: 1 })));
       return res.json(hidesCost(req) ? allProducts.map(withoutCost) : allProducts);
     }
 
@@ -420,7 +420,7 @@ exports.getProducts = async (req, res) => {
       Product.countDocuments(filter),
       Product.distinct("categories", { tenant: tenantId, isActive: { $ne: false } }),
     ]);
-    const products = await withPlaceStock(req, found);
+    const products = await withCentralStock(req, await withPlaceStock(req, found));
 
     const totalPages = Math.ceil(total / limit) || 1;
 
@@ -459,6 +459,27 @@ const withPlaceStock = async (req, products) => {
   });
 };
 
+// Admins and sales staff see the tenant total in `stock`; `centralStock` adds what the central deposit holds,
+// so the list can show both. Sucursal users never see the central deposit, so they get no field.
+// null when the tenant has no deposit yet.
+const withCentralStock = async (req, products) => {
+  if (req.user?.role === "sucursal") return products;
+  const centralId = await findCentralDepositId(req.user.tenant);
+  const rows = centralId
+    ? await LocationStock.find({
+        tenant: req.user.tenant,
+        location: centralId,
+        product: { $in: products.map((p) => p._id) },
+      }).lean()
+    : [];
+  const stockByProduct = new Map(rows.map((row) => [String(row.product), row.stock]));
+  return products.map((product) => {
+    const data = typeof product.toObject === "function" ? product.toObject() : { ...product };
+    data.centralStock = centralId ? stockByProduct.get(String(data._id)) ?? 0 : null;
+    return data;
+  });
+};
+
 const withoutCost = (product) => {
   const data = typeof product.toObject === "function" ? product.toObject() : { ...product };
   delete data.cost;
@@ -483,7 +504,7 @@ exports.getProductById = async (req, res) => {
         message: "Producto no encontrado",
       });
     }
-    const [withStock] = await withPlaceStock(req, [product]);
+    const [withStock] = await withCentralStock(req, await withPlaceStock(req, [product]));
     res.json({ product: hidesCost(req) ? withoutCost(withStock) : withStock });
   } catch (error) {
     return handleServerError(res, error, "Error al obtener el producto");
