@@ -18,7 +18,9 @@ const resolveUserByToken = async (token) => {
 // A sucursal user sells and sees stock: read the catalog and its own place, list and open
 // its orders, create sales. Payments, comprobantes and any other order change stay with the owner.
 const SUCURSAL_ROUTES = [
-  { method: "GET", path: /^\/api\/(products|clients|locations|settings)(\/|$|\?)/ },
+  { method: "GET", path: /^\/api\/(products|locations|settings)(\/|$|\?)/ },
+  // Clients: the list, the generic client and one client's basic record. Accounts, aging and a client's orders stay with the owner.
+  { method: "GET", path: /^\/api\/clients(\/generic|\/[^/]+)?\/?(\?|$)/ },
   { method: "GET", path: /^\/api\/orders\/?(\?|$)/ },
   { method: "GET", path: /^\/api\/orders\/[^/]+$/ },
   { method: "POST", path: /^\/api\/orders\/?$/ },
