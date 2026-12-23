@@ -118,6 +118,32 @@ describe("KAN-32 salidas por venta", () => {
     expect(moves[0]).toMatchObject({ type: "SALIDA", quantity: 2, stockBefore: 10, stockAfter: 8 });
   });
 
+  it("a presentation sale takes its equivalent base units per presentation sold", async () => {
+    // A box of 12: two boxes sold take 24 base units from the branch.
+    const boxed = await Product.create({
+      tenant: tenantId,
+      name: `Caja ${++ip}`,
+      price: 0,
+      costPrice: 0,
+      stock: 24,
+      presentations: [{ name: "Caja x12", equivalentQty: 12, price: 1000, cost: 600 }],
+    });
+    await LocationStock.create({ tenant: tenantId, location: branch._id, product: boxed._id, stock: 24 });
+    const presentationId = boxed.presentations[0]._id.toString();
+
+    const res = await post(adminToken, saleBody({
+      location: branch._id,
+      items: [{ product: boxed.name, productId: boxed._id.toString(), presentationId, quantity: 2, price: 1000 }],
+    }));
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+
+    const left = await LocationStock.findOne({ tenant: tenantId, location: branch._id, product: boxed._id }).lean();
+    expect(left.stock).toBe(0);
+    const moves = await movementsOf(res.body._id);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({ type: "SALIDA", quantity: 24, stockBefore: 24, stockAfter: 0 });
+  });
+
   it("a fractional quantity (step 0.5) is taken exactly, with no rounding", async () => {
     const res = await post(adminToken, saleBody({ location: branch._id, items: [line(1.5)] }));
     expect(res.status, JSON.stringify(res.body)).toBe(201);

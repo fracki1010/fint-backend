@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const { processText } = require("../services/groqService");
 const Client = require("../models/client.model");
 const { Product, UNIT_OPTIONS } = require("../models/product.model");
+const { findCentralDepositId, adjustLocationStock } = require("../services/stockLocationService");
 const Order = require("../models/order.model");
 const StockMovement = require("../models/stockMovement.model");
 const User = require("../models/user.model");
@@ -2080,6 +2081,7 @@ Si no hay cambios, omite "product".`;
             const stockAnterior = productoDB.stock;
             productoDB.stock -= quantity;
             await productoDB.save({ session });
+            await takeSaleStockFromCentral({ tenantId, productId: productoDB._id, quantity, session });
 
             movimientosPendientes.push({
               tenant: tenantId,
@@ -2829,4 +2831,12 @@ Si no hay cambios, omite "product".`;
   }
 };
 
-module.exports = { handleIncomingMessage, buildRouterPrompt, safeJsonParse, quickConfirmation, advanceOrderWizard, buildOrderConfirmation };
+// A WhatsApp sale has no place, so it takes its stock from the central deposit, as an app sale without a place does.
+// Same transaction as the tenant total. Tenants without a deposit skip the place level.
+const takeSaleStockFromCentral = async ({ tenantId, productId, quantity, session }) => {
+  const depositId = await findCentralDepositId(tenantId);
+  if (!depositId) return;
+  await adjustLocationStock({ tenantId, locationId: depositId, productId, delta: -quantity, session });
+};
+
+module.exports = { takeSaleStockFromCentral, handleIncomingMessage, buildRouterPrompt, safeJsonParse, quickConfirmation, advanceOrderWizard, buildOrderConfirmation };
