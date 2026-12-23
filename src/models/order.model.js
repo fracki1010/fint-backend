@@ -78,6 +78,8 @@ const orderSchema = new mongoose.Schema(
     // Snapshot taken at sale time: the seller's percent and the commission amount (margin based).
     commissionPercent: { type: Number, default: 0 },
     commission: { type: Number, default: 0 },
+    // Commission given back by partial returns (cumulative). The original snapshot above is never overwritten.
+    commissionReturned: { type: Number, default: 0, min: 0 },
     imageUrl: { type: String }, // Aquí guardaremos la foto del pedido si la hay
     source: {
       type: String,

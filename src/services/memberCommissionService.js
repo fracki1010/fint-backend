@@ -25,7 +25,10 @@ async function summarizeSellerCommission({ tenantId, sellerId }) {
         _id: null,
         salesCount: { $sum: 1 },
         totalSold: { $sum: "$totalAmount" },
-        totalCommission: { $sum: "$commission" },
+        // Owed = original commission minus what partial returns gave back.
+        totalCommission: {
+          $sum: { $subtract: ["$commission", { $ifNull: ["$commissionReturned", 0] }] },
+        },
       },
     },
   ]);

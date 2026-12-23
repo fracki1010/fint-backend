@@ -32,6 +32,8 @@ const salesReturnSchema = new mongoose.Schema(
     creditAmount: { type: Number, required: true, min: 0 },
     // Part of totalAmount handed back to the client in cash.
     refundAmount: { type: Number, required: true, min: 0 },
+    // Commission given back by this return (the order keeps its original commission snapshot).
+    commissionAdjustment: { type: Number, default: 0, min: 0 },
     refundMethod: { type: String, default: "" },
     notes: { type: String, default: "" },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

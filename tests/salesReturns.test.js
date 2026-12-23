@@ -130,7 +130,9 @@ describe("partial sales returns", () => {
     const updatedOrder = await Order.findById(order._id).lean();
     expect(updatedOrder.returnedAmount).toBe(200);
     // margin 120 before, 40 left after returning 2 units (40 each): 6 x 40/120 = 2
-    expect(updatedOrder.commission).toBe(2);
+    // The original snapshot stays; the returned part is recorded separately.
+    expect(updatedOrder.commission).toBe(6);
+    expect(updatedOrder.commissionReturned).toBe(4);
 
     const credit = await ClientAccountEntry.findOne({ order: order._id, type: "CREDIT_NOTE" }).lean();
     expect(credit.amount).toBe(50);
@@ -185,5 +187,32 @@ describe("partial sales returns", () => {
 
     const count = await SalesReturn.countDocuments({ order: order._id });
     expect(count).toBe(2);
+  });
+
+  it("a second partial return gives back only the commission still owed, never twice", async () => {
+    // Own order: the shared fixture is already returned by the cases above.
+    const fresh = await Order.create({
+      tenant: tenantId,
+      client: clientId,
+      items: [{ product: "Pelota", productId: product._id, quantity: 3, price: 100, unitCostAtSale: 60 }],
+      totalAmount: 300,
+      salesStatus: "Confirmada",
+      paymentStatus: "Parcial",
+      deliveryStatus: "Entregada",
+      status: "Entregado",
+      stockApplied: true,
+      paymentSplits: [{ method: "efectivo", amount: 250 }],
+      commissionPercent: 10,
+      commission: 6,
+    });
+    await postReturn(fresh._id, { items: [{ productId: product._id.toString(), quantity: 2 }], refundMethod: "efectivo" });
+    const res = await postReturn(fresh._id, { items: [{ productId: product._id.toString(), quantity: 1 }], refundMethod: "efectivo" });
+    expect(res.status).toBe(201);
+
+    const updatedOrder = await Order.findById(fresh._id).lean();
+    // All 3 units are back: the whole commission snapshot is given back, nothing more.
+    expect(updatedOrder.commission).toBe(6);
+    expect(updatedOrder.commissionReturned).toBe(6);
+    expect(res.body.commissionAdjustment).toBe(2);
   });
 });

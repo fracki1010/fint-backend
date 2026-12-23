@@ -154,7 +154,10 @@ exports.createSalesReturn = async (req, res) => {
     }
 
     const refundMethod = req.body.refundMethod || DEFAULT_REFUND_METHOD;
-    const commission = commissionAfterReturn(order, returnedBefore, built.lines);
+    // The order keeps its original commission; only the net owed after earlier returns is scaled.
+    const netBefore = roundMoney((order.commission || 0) - (order.commissionReturned || 0));
+    const netAfter = commissionAfterReturn({ commission: netBefore, items: order.items }, returnedBefore, built.lines);
+    const commissionAdjustment = roundMoney(netBefore - netAfter);
 
     const [salesReturn] = await SalesReturn.create([{
       tenant: tenantId,
@@ -164,6 +167,7 @@ exports.createSalesReturn = async (req, res) => {
       totalAmount: amount,
       creditAmount,
       refundAmount,
+      commissionAdjustment,
       refundMethod,
       notes: req.body.notes || "",
       createdBy: actorUserId || null,
@@ -174,7 +178,7 @@ exports.createSalesReturn = async (req, res) => {
     }
 
     order.returnedAmount = roundMoney((order.returnedAmount || 0) + amount);
-    order.commission = commission;
+    order.commissionReturned = roundMoney((order.commissionReturned || 0) + commissionAdjustment);
     await order.save({ session });
 
     if (creditAmount > 0 && order.client) {
