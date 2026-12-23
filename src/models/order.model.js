@@ -24,6 +24,7 @@ const orderSchema = new mongoose.Schema(
         components: [
           {
             productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
+            presentationId: { type: mongoose.Schema.Types.ObjectId, default: null },
             name: { type: String, required: true },
             quantity: { type: Number, required: true },
             _id: false,

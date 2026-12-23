@@ -17,9 +17,21 @@ const checkComponents = async (tenant, components) => {
   if (new Set(ids).size !== ids.length) {
     return "Un producto no puede repetirse dentro del combo.";
   }
-  const products = await Product.find({ _id: { $in: ids }, tenant, isActive: true }, { _id: 1 }).lean();
+  const products = await Product.find(
+    { _id: { $in: ids }, tenant, isActive: true },
+    { _id: 1, presentations: 1 },
+  ).lean();
   if (products.length !== ids.length) {
     return "Todos los productos del combo deben existir y estar activos.";
+  }
+  const productsById = new Map(products.map((p) => [String(p._id), p]));
+  for (const component of components) {
+    if (!component.presentationId) continue;
+    const product = productsById.get(String(component.productId));
+    const presentation = (product.presentations || []).find(
+      (p) => String(p._id) === String(component.presentationId) && p.isActive !== false,
+    );
+    if (!presentation) return "La presentación elegida no pertenece al producto del combo.";
   }
   return null;
 };
@@ -28,7 +40,11 @@ const parseInput = (body) => {
   const name = body.name?.toString().trim();
   const price = Number(body.price);
   const components = Array.isArray(body.components)
-    ? body.components.map((c) => ({ productId: c?.productId, quantity: Number(c?.quantity) }))
+    ? body.components.map((c) => ({
+        productId: c?.productId,
+        presentationId: c?.presentationId || null,
+        quantity: Number(c?.quantity),
+      }))
     : body.components;
   return { name, price, components };
 };

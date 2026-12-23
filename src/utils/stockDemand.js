@@ -26,7 +26,7 @@ const expandItemsForStock = (items) => {
       lines.push({
         product: component.name,
         productId: component.productId,
-        presentationId: null,
+        presentationId: component.presentationId || null,
         quantity: (Number(component.quantity) || 0) * (Number(item.quantity) || 0),
       });
     }

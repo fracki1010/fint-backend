@@ -235,7 +235,7 @@ const resolveComboItem = async (rawItem, tenantId, session, catalogPriceOnly) =>
     _id: { $in: combo.components.map((c) => c.productId) },
     tenant: tenantId,
   })
-    .select("name costPrice")
+    .select("name costPrice presentations")
     .session(session)
     .lean();
   const productsById = new Map(products.map((p) => [String(p._id), p]));
@@ -245,7 +245,22 @@ const resolveComboItem = async (rawItem, tenantId, session, catalogPriceOnly) =>
     if (!product) {
       throw new HttpError(409, "PRODUCT_NOT_FOUND", "Un producto del combo ya no existe.");
     }
-    return { productId: c.productId, name: product.name, quantity: c.quantity, unitCost: Number(product.costPrice) || 0 };
+    if (!c.presentationId) {
+      return { productId: c.productId, name: product.name, quantity: c.quantity, unitCost: Number(product.costPrice) || 0 };
+    }
+    const presentation = (product.presentations || []).find(
+      (p) => String(p._id) === String(c.presentationId),
+    );
+    if (!presentation) {
+      throw new HttpError(409, "PRESENTATION_NOT_FOUND", "La presentación de un producto del combo ya no existe.");
+    }
+    return {
+      productId: c.productId,
+      presentationId: c.presentationId,
+      name: product.name,
+      quantity: c.quantity,
+      unitCost: Number(presentation.cost) || 0,
+    };
   });
 
   const hasRequestedPrice = rawItem.price !== undefined && rawItem.price !== null && rawItem.price !== "";
