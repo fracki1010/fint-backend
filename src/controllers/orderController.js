@@ -22,6 +22,8 @@ const { findCentralDepositId, adjustLocationStock } = require("../services/stock
 const { sellerCommission, toProductRates } = require("../services/commissionService");
 const { resolveSucursalPayment } = require("../services/sucursalPaymentService");
 const User = require("../models/user.model");
+const CashMovement = require("../models/cashMovement.model");
+const { splitReturn } = require("../services/salesReturnService");
 
 // Valid price tier values
 const VALID_PRICE_TIERS = ["retail", "wholesale", "distributor"];
@@ -1248,6 +1250,155 @@ exports.updateOrder = async (req, res) => {
     }
 
     return handleServerError(res, error, "Error al actualizar la orden");
+  }
+};
+
+// Edits the lines of a sale that is not delivered yet (KAN-32).
+// Stock moves by the difference: the old lines are returned and the new ones taken, in the sale's place and
+// in one transaction, each with its own movements. The total is recalculated. A client account charge gets the
+// difference when it grows; when it shrinks, the excess follows the return rules: credit to the account first,
+// then cash out split across the original payment methods in proportion to what each one paid.
+const roundMoney = (value) => Math.round(value * 100) / 100;
+
+const splitProportionally = (splits, amount) => {
+  const paid = roundMoney(splits.reduce((sum, split) => sum + Number(split.amount || 0), 0));
+  let assigned = 0;
+  return splits.map((split, index) => {
+    const isLast = index === splits.length - 1;
+    const share = isLast ? roundMoney(amount - assigned) : roundMoney((amount * Number(split.amount || 0)) / paid);
+    assigned = roundMoney(assigned + share);
+    return { method: split.method, amount: share };
+  });
+};
+
+exports.editOrderLines = async (req, res) => {
+  const session = await mongoose.startSession();
+  let sessionClosed = false;
+  const tenantId = req.user?.tenant;
+  const actorUserId = req.user?._id;
+  const targetOrderId = req.params.id;
+
+  try {
+    session.startTransaction();
+
+    const order = await Order.findOne({ _id: targetOrderId, tenant: tenantId }).session(session);
+    if (!order || (req.user?.location && String(order.location) !== String(req.user.location))) {
+      throw new HttpError(404, "ORDER_NOT_FOUND", "Orden no encontrada");
+    }
+    if (order.salesStatus === "Cancelada") {
+      throw new HttpError(409, "ORDER_CANCELLED", "Una venta cancelada no se puede editar.");
+    }
+    if (order.deliveryStatus === "Entregada") {
+      throw new HttpError(409, "ORDER_DELIVERED", "Una venta entregada no se puede editar.");
+    }
+    if ((order.returnedAmount || 0) > 0) {
+      throw new HttpError(409, "ORDER_HAS_RETURNS", "Una venta con devoluciones no se puede editar.");
+    }
+
+    const clientPriceList = order.client ? await getClientPriceList(order.client, session) : "retail";
+    const newItems = await resolveOrderItemsWithCostSnapshot(
+      req.body.items,
+      tenantId,
+      session,
+      clientPriceList,
+      { catalogPriceOnly: req.user?.role === "sucursal" },
+    );
+
+    const oldTotal = roundMoney(order.totalAmount);
+    const newTotal = roundMoney(newItems.reduce((sum, item) => sum + item.price * item.quantity, 0));
+    const diff = roundMoney(newTotal - oldTotal);
+    const source = order.source || "Dashboard";
+
+    // Stock: return what the old lines took, then take the new lines, in the sale's place.
+    if (order.stockApplied) {
+      await revertStockForOrder(order, session, source, tenantId);
+      order.items = newItems;
+      await applyStockForOrder(order, session, "Edicion", source, tenantId);
+    } else {
+      order.items = newItems;
+    }
+
+    const seller = order.seller
+      ? await User.findById(order.seller).select("role productCommissions").session(session).lean()
+      : null;
+    if (seller?.role === "sucursal") {
+      order.commission = sellerCommission(newItems, order.commissionPercent, toProductRates(seller.productCommissions));
+    }
+
+    order.totalAmount = newTotal;
+
+    const paidAmount = roundMoney((order.paymentSplits || []).reduce((sum, split) => sum + Number(split.amount || 0), 0));
+    const charge = await ClientAccountEntry.findOne({ tenant: tenantId, order: order._id, type: "CHARGE" }).session(session).lean();
+
+    if (diff > 0) {
+      if (charge && order.client) {
+        await createAccountCharge({ tenantId, clientId: order.client, orderId: order._id, amount: diff, actorUserId, session });
+      }
+      if (order.paymentStatus === "Pagado" && paidAmount < newTotal) order.paymentStatus = "Parcial";
+    }
+
+    if (diff < 0) {
+      const excess = roundMoney(-diff);
+      // Sales without a client account (sucursal) never owe money, so only money actually received is returned.
+      const { creditAmount, refundAmount } = charge && order.client
+        ? splitReturn({ orderTotal: oldTotal, returnedAmount: 0, paidAmount, amount: excess })
+        : { creditAmount: 0, refundAmount: Math.min(excess, paidAmount) };
+
+      if (creditAmount > 0) {
+        await ClientAccountEntry.create([{
+          tenant: tenantId,
+          client: order.client,
+          date: todayISO(),
+          type: "CREDIT_NOTE",
+          amount: creditAmount,
+          sign: -1,
+          order: order._id,
+          notes: "Ajuste por edición de la venta",
+          createdBy: actorUserId || null,
+        }], { session });
+      }
+
+      if (refundAmount > 0) {
+        if (refundAmount < 1) {
+          throw new HttpError(400, "INVALID_REFUND", "El reintegro debe ser de al menos $1");
+        }
+        const parts = splitProportionally(order.paymentSplits || [], refundAmount);
+        for (const part of parts) {
+          if (part.amount <= 0) continue;
+          if (part.amount < 1) {
+            throw new HttpError(400, "INVALID_REFUND", "Uno de los reintegros por medio de pago es menor a $1");
+          }
+          await CashMovement.create([{
+            tenant: tenantId,
+            date: todayISO(),
+            type: "expense",
+            category: "devolucion_venta",
+            amount: part.amount,
+            description: `Ajuste de venta #${order.orderNumber || order._id} (${part.method || "sin medio"})`,
+            createdBy: actorUserId || null,
+          }], { session });
+        }
+      }
+    }
+
+    await order.save({ session });
+    await session.commitTransaction();
+    session.endSession();
+    sessionClosed = true;
+
+    const payload = await populateOrderWithMovements(order._id, tenantId);
+    res.json(orderForRequester(req, payload.order));
+  } catch (error) {
+    if (!sessionClosed) {
+      try {
+        await session.abortTransaction();
+      } catch {
+        // Sin acción: puede estar cerrada o no iniciada.
+      }
+      session.endSession();
+      sessionClosed = true;
+    }
+    return handleServerError(res, error, "Error al editar las líneas de la venta");
   }
 };
 

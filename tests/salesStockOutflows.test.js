@@ -2,8 +2,7 @@ require("./helpers/openCashClosing");
 /**
  * @fileoverview KAN-32: every sale takes stock from the place it is made from, exactly, with one
  * SALIDA movement per line, and a failed or repeated sale never leaves stock half-moved.
- * Edits that change item quantities are not part of the order API (updateOrder only changes
- * state and payment), so they are covered as todo until that behaviour is decided.
+ * Line edits (PUT /orders/:id/lines) are covered in orderLinesEdit.test.js.
  */
 
 const mongoose = require("mongoose");

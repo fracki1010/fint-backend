@@ -8,6 +8,7 @@ const { requireRole } = require("../middlewares/roleMiddleware");
 const {
   idParam,
   createOrderBody,
+  editOrderLinesBody,
   updateOrderBody,
   includeInactiveQuery,
   createSalesReturnBody,
@@ -29,6 +30,13 @@ router.put(
   requireRole("admin", "ventas"),
   validateRequest({ params: idParam, body: updateOrderBody }),
   orderController.updateOrder,
+);
+// Edits the lines of a sale that is not delivered yet (KAN-32)
+router.put(
+  "/:id/lines",
+  requireRole("admin", "ventas"),
+  validateRequest({ params: idParam, body: editOrderLinesBody }),
+  orderController.editOrderLines,
 );
 router.delete("/:id", validateRequest({ params: idParam }), orderController.deleteOrder);
 

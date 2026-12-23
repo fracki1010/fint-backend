@@ -175,6 +175,10 @@ const createCashMovementBody = z.object({
   description: z.string().trim().optional(),
 });
 
+const editOrderLinesBody = z.object({
+  items: z.array(orderItemSchema).min(1, "Debes incluir al menos un item"),
+});
+
 const createOrderBody = z.object({
   client: objectId,
   items: z.array(orderItemSchema).min(1, "Debes incluir al menos un item"),
@@ -642,6 +646,7 @@ module.exports = {
   createProductBody,
   updateProductBody,
   createOrderBody,
+  editOrderLinesBody,
   updateOrderBody,
   createReceiptBody,
   createCashMovementBody,
