@@ -34,6 +34,14 @@ const DEFAULT_DESCRIPTIONS = {
     "Match automático entre movimientos bancarios y registros internos. Importación de extractos bancarios.",
   whatsapp:
     "Conectá un número de WhatsApp y dejá que un agente con IA sea tu nuevo asistente personal. El asistente puede consultar stock, precios, tomar pedidos y responder preguntas frecuentes 24/7 sin intervención humana.",
+  combos:
+    "Armá combos de productos que se venden juntos, con precio propio. Se registran como una línea de venta.",
+  proveedores:
+    "Cargá proveedores, órdenes de compra y recepciones de mercadería. El stock entra solo por compras y llevás la cuenta corriente de cada proveedor.",
+  presupuestos:
+    "Creá presupuestos para tus clientes y seguí cada uno: enviado, aceptado o rechazado.",
+  bancos:
+    "Administrá tus cuentas bancarias y tu tesorería, con sus movimientos y saldos.",
 };
 
 const DESCRIPTIONS_LABELS = {
