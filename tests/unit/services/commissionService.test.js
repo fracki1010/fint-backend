@@ -29,6 +29,11 @@ describe("sellerCommission (margin based)", () => {
     expect(sellerCommission([{ price: 11, unitCostAtSale: 10, quantity: 1 }], 33)).toBe(0.33);
   });
 
+  it("keeps fractional quantities exact before rounding to cents", () => {
+    // margin 0.5 x 50 = 25 margin; 10% = 2.5, not 2.4 or 2.6
+    expect(sellerCommission([{ price: 100, unitCostAtSale: 50, quantity: 0.5 }], 10)).toBe(2.5);
+  });
+
   it("treats a missing cost as zero", () => {
     expect(sellerCommission([{ price: 100, quantity: 1 }], 10)).toBe(10);
   });
