@@ -41,7 +41,7 @@ beforeAll(async () => {
   await CashClosing.init();
   await Promise.allSettled(Object.values(mongoose.models).map((model) => model.init()));
 
-  const tenant = await Tenant.create({ name: "KAN-34 Compras", legacyFeatures: true, complements: [] });
+  const tenant = await Tenant.create({ name: "KAN-34 Compras", complements: ["proveedores"] });
   tenantId = tenant._id;
   await openCashClosing(tenantId);
   const admin = await User.create({ tenant: tenantId, fullName: "Dueño KAN-34", email: "dueno-kan34@test.local", passwordHash: "not-used", role: "admin" });

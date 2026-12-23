@@ -32,7 +32,7 @@ let ip = 600;
 
 // Plain tenant: no purchases complement, so manual entries are allowed.
 let plain;
-// Purchases tenant: legacyFeatures brings supplier_account, so manual entries are refused.
+// Purchases tenant: the proveedores complement brings supplier_account, so manual entries are refused.
 let purchases;
 
 const makeTenant = async (name, extra) => {
@@ -51,7 +51,7 @@ beforeAll(async () => {
   app = createApp({ allowedOrigins: ["http://localhost:5173"] });
   await Promise.allSettled(Object.values(mongoose.models).map((model) => model.init()));
   plain = await makeTenant("KAN35 Plain", { complements: ["multi_location"] });
-  purchases = await makeTenant("KAN35 Compras", { legacyFeatures: true, complements: [] });
+  purchases = await makeTenant("KAN35 Compras", { complements: ["proveedores"] });
 });
 
 afterAll(async () => {

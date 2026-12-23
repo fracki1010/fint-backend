@@ -44,7 +44,7 @@ describe("purchases place stock in the central deposit", () => {
   let supplierId;
 
   beforeAll(async () => {
-    const tenant = await Tenant.create({ name: "Purchase Store", legacyFeatures: true, complements: [] });
+    const tenant = await Tenant.create({ name: "Purchase Store", complements: ["proveedores"] });
     tenantId = tenant._id;
     await openCashClosing(tenantId);
     const admin = await User.create({

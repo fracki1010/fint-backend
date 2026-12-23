@@ -23,11 +23,13 @@ describe("tenantFeatures", () => {
     expect(tenantFeatures({ complements: ["financiero"] })).toContain("financial_center");
   });
 
-  it("keeps the legacy features for a grandfathered tenant only", () => {
-    const legacy = tenantFeatures({ complements: [], legacyFeatures: true });
-    for (const f of ["supplier_account", "quotes", "banking"]) expect(legacy).toContain(f);
-    expect(tenantFeatures({ complements: [], legacyFeatures: false })).not.toContain("quotes");
-    expect(tenantFeatures({ complements: [] })).not.toContain("banking");
+  it("ignores the legacy flag: only complements grant supplier, quotes and banking", () => {
+    for (const legacyFeatures of [true, false]) {
+      const features = tenantFeatures({ complements: [], legacyFeatures });
+      expect(features).not.toContain("supplier_account");
+      expect(features).not.toContain("quotes");
+      expect(features).not.toContain("banking");
+    }
   });
 
   it("grants supplier, quotes and banking only through their complements", () => {

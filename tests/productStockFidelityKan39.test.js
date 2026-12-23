@@ -141,7 +141,7 @@ describe("KAN-39 importación CSV: cada cambio de stock deja movimiento", () => 
 
 describe("KAN-39 importación CSV en un tenant con Proveedores y Compras", () => {
   it("a stock increase is refused with the purchases rule and nothing changes", async () => {
-    const t = await makeTenant("KAN39 Compras", { legacyFeatures: true, complements: [] });
+    const t = await makeTenant("KAN39 Compras", { complements: ["proveedores"] });
     const product = await seedProduct(t, `Compras import ${++ip}`, 10);
     const before = await StockMovement.countDocuments({ tenant: t.tenantId, product: product._id });
     const res = await importRows(t, [{ name: product.name, stock_actual: "20" }]);
