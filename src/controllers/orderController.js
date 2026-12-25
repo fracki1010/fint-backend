@@ -605,6 +605,9 @@ exports.getOrders = async (req, res) => {
     // Admin can narrow the list to one place (?location=<id>); sucursal is already scoped above.
     const placeId = req.query.location;
     if (!req.user?.location && placeId && mongoose.isValidObjectId(placeId)) userFilter.location = placeId;
+    // Optional seller narrowing (?seller=<team member id>). Tenant and place scope above still apply.
+    const sellerId = req.query.seller;
+    if (sellerId && mongoose.isValidObjectId(sellerId)) userFilter.seller = sellerId;
     const hasPagination =
       req.query.page !== undefined || req.query.limit !== undefined;
 
